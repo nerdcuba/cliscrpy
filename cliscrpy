@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# cliscrpy — CLI + scrcpy: mirror and control any Android phone
+# by @nerdcuba · MIT License
+VERSION="2.2"
+
+CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cliscrpy"
+DEVICES="$CONF_DIR/devices.conf"
+SETTINGS="$CONF_DIR/settings.conf"
+mkdir -p "$CONF_DIR"; touch "$DEVICES"
+[ -f "$SETTINGS" ] || cat > "$SETTINGS" <<S
+# cliscrpy settings
+BITRATE=8M        # video bitrate (e.g. 4M, 8M, 16M)
+MAX_SIZE=0        # max resolution (0 = native, e.g. 1080)
+AUDIO=off         # forward phone audio to the PC (on/off)
+EXTRA_ARGS=""     # any extra scrcpy flags (e.g. --turn-screen-off)
+S
+source "$SETTINGS"
+LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cliscrpy"
+mkdir -p "$LOG_DIR"
+# Parse EXTRA_ARGS honoring quotes (xargs does shell-like splitting, no code execution)
+EXTRA=(); [ -n "${EXTRA_ARGS:-}" ] && mapfile -d '' -t EXTRA < <(printf '%s' "$EXTRA_ARGS" | xargs -r printf '%s\0')
+
+B=$'\e[1m'; D=$'\e[2m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; M=$'\e[35m'; N=$'\e[0m'
+ok(){ echo "  ${G}✔${N} $*"; }; info(){ echo "  ${C}•${N} $*"; }
+warn(){ echo "  ${Y}!${N} $*"; }; err(){ echo "  ${R}✘${N} $*" >&2; }
+
+check_deps(){
+  local missing=() ns=0 na=0
+  command -v scrcpy >/dev/null || { missing+=("scrcpy"); ns=1; }
+  command -v adb    >/dev/null || { missing+=("adb");    na=1; }
+  [ ${#missing[@]} -eq 0 ] && return 0
+  echo; echo "  ${R}✘${N} ${B}Missing dependencies:${N} ${Y}${missing[*]}${N}"
+  echo "  ${D}cliscrpy needs scrcpy (mirroring) and adb (Android tools).${N}"; echo
+  local pm="" cmd="" PS="scrcpy" PA="android-tools"
+  if   command -v pacman       >/dev/null; then pm="Arch";     cmd="sudo pacman -S --needed"
+  elif command -v apt          >/dev/null; then pm="Debian";   cmd="sudo apt install"; PA="adb"
+  elif command -v dnf          >/dev/null; then pm="Fedora";   cmd="sudo dnf install"
+  elif command -v zypper       >/dev/null; then pm="openSUSE"; cmd="sudo zypper install"
+  elif command -v xbps-install >/dev/null; then pm="Void";     cmd="sudo xbps-install -S"
+  elif command -v brew         >/dev/null; then pm="Homebrew"; cmd="brew install"; PA="android-platform-tools"
+  fi
+  local pkgs=""; [ $ns -eq 1 ] && pkgs+=" $PS"; [ $na -eq 1 ] && pkgs+=" $PA"; pkgs="${pkgs# }"
+  if [ -n "$cmd" ]; then
+    echo "  ${B}Install on $pm:${N}"; echo "     ${C}$cmd $pkgs${N}"; echo
+    if [ -t 0 ]; then printf "  ${B}Install now?${N} [Y/n] "; read -r a
+      if [[ -z "$a" || "$a" =~ ^[Yy] ]]; then echo; eval "$cmd $pkgs" && { echo; ok "Done. Run ${C}cliscrpy${N} again."; }; exit $?; fi
+    fi
+  else warn "Couldn't detect your package manager. Install scrcpy and adb manually."
+       echo "    scrcpy: ${C}https://github.com/Genymobile/scrcpy${N}"; fi
+  echo; exit 1
+}
+
+connected(){ adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}'; }
+model_of(){ adb -s "$1" shell getprop ro.product.model 2>/dev/null | tr -d '\r '; }
+device_ip(){ adb -s "$1" shell ip -f inet addr show wlan0 2>/dev/null | grep -o 'inet [0-9.]*' | awk '{print $2}' | head -1; }
+# --- registry (devices.conf: "<serial> <name> <awake>"), exact field matching only ---
+reg_field(){ awk -v s="$1" -v f="$2" '$1==s{print $f; exit}' "$DEVICES"; }
+reg_has(){ awk -v s="$1" '$1==s{f=1} END{exit !f}' "$DEVICES"; }
+reg_write(){ local t; t=$(mktemp "$DEVICES.XXXXXX") && awk "$@" "$DEVICES" > "$t" && mv "$t" "$DEVICES"; }
+reg_set(){ reg_write -v s="$1" -v n="$2" -v a="$3" '$1!=s{print} END{print s, n, a}'; }   # add or replace
+reg_del(){ reg_write -v s="$1" '$1!=s'; }
+serials_by_name(){ awk -v n="$1" 'tolower($2)==tolower(n){print $1}' "$DEVICES"; }
+name_of(){ local n; n=$(reg_field "$1" 2); [ -n "$n" ] && echo "$n" || { n=$(model_of "$1"); echo "${n:-$1}"; }; }
+re_esc(){ printf '%s' "$1" | sed 's/[][\\.*^$+?(){}|]/\\&/g'; }
+is_open(){ pgrep -f "window-title Phone-$(re_esc "$1")( |$)" >/dev/null; }
+matches(){ [ -z "$2" ] || [[ "${1,,}" == *"${2,,}"* ]]; }
+in_list(){ local x; for x in $2; do [ "$x" = "$1" ] && return 0; done; return 1; }
+# Resolve a name to serial(s): registry name → connected serial → connected phone's model name
+resolve(){ local s devs; s=$(serials_by_name "$1"); [ -n "$s" ] && { echo "$s"; return; }
+  devs=$(connected); in_list "$1" "$devs" && { echo "$1"; return; }
+  for s in $devs; do [ "${1,,}" = "$(name_of "$s" | tr '[:upper:]' '[:lower:]')" ] && echo "$s"; done; }
+set_awake(){ local s="$1" v="$2" n; n=$(name_of "$s"); reg_set "$s" "$n" "$v"; ok "$n stay-awake: $v"; }
+# Exit with a helpful message when no usable phone is attached
+need_devices(){ devs=$(connected); [ -n "$devs" ] && return 0
+  if adb devices 2>/dev/null | awk 'NR>1 && $2=="unauthorized"{f=1} END{exit !f}'; then
+    err "Phone connected but not authorized — accept the USB debugging prompt on the phone"
+  else err "${1:-No phone connected}"; fi
+  [ -n "$2" ] && command -v notify-send >/dev/null && notify-send "cliscrpy" "No usable phone connected"
+  exit 1; }
+
+open_one(){
+  local s="$1" n log; n=$(name_of "$s"); log="$LOG_DIR/$n.log"
+  is_open "$n" && { info "$n is already running"; return; }
+  local args=(-s "$s" --video-bit-rate="$BITRATE" --window-title "Phone-$n")
+  [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
+  [ "$AUDIO" != "on" ] && args+=(--no-audio)
+  [ "$(reg_field "$s" 3)" != "off" ] && args+=(--stay-awake)
+  setsid scrcpy "${args[@]}" "${EXTRA[@]}" >"$log" 2>&1 </dev/null &
+  ok "$n launched"
+  ( sleep 4; if ! is_open "$n" && grep -q "stay_on_while_plugged_in\|WRITE_SECURE_SETTINGS" "$log"; then
+      set_awake "$s" off >/dev/null; open_one "$s" >/dev/null
+      command -v notify-send >/dev/null && notify-send "cliscrpy" "$n: stay-awake not allowed, disabled automatically"; fi ) &
+}
+close_one(){ is_open "$1" && { pkill -f "window-title Phone-$(re_esc "$1")( |$)"; ok "$1 closed"; } || info "$1 is not running"; }
+
+cmd_open(){ local devs f=0; need_devices "No phone connected" notify
+  for s in $devs; do matches "$(name_of "$s")" "$1" && { open_one "$s"; f=1; }; done
+  [ $f -eq 0 ] && err "No connected phone matches '$1'"; return 0; }
+cmd_close(){ local f=0
+  for n in $(pgrep -af "window-title Phone-" | grep -o "window-title Phone-[^ ]*" | sed 's/^window-title Phone-//' | sort -u); do
+    matches "$n" "$1" && { close_one "$n"; f=1; }; done
+  [ $f -eq 0 ] && info "Nothing to close"; return 0; }
+cmd_status(){
+  echo; printf "  ${B}%-14s %-18s %-14s %-8s %s${N}\n" NAME SERIAL STATE AWAKE MIRROR
+  local lines; lines=$(adb devices 2>/dev/null | awk 'NR>1 && NF{print $1, $2}')
+  [ -z "$lines" ] && { warn "No phone detected (check cable / USB debugging)"; echo; return; }
+  while read -r s st; do
+    local n aw stc m; n=$(name_of "$s"); aw=$(reg_field "$s" 3); aw=${aw:-on}
+    case $st in device) stc="${G}ready${N}       ";; unauthorized) stc="${Y}unauthorized${N}";; *) stc="${R}$st${N}";; esac
+    is_open "$n" && m="${G}● running${N}" || m="${D}○ stopped${N}"
+    printf "  %-14s %-18s %b   %-8s %b\n" "$n" "$s" "$stc" "$aw" "$m"
+  done <<< "$lines"; echo; }
+cmd_wifi(){ local devs f=0; need_devices "Connect the phone by USB first"
+  for s in $devs; do matches "$(name_of "$s")" "$1" || continue
+    [[ "$s" == *:* ]] && continue   # already a wireless connection
+    local n ip; n=$(name_of "$s"); ip=$(device_ip "$s")
+    [ -z "$ip" ] && { err "$n: no Wi-Fi IP (is it on Wi-Fi?)"; continue; }
+    adb -s "$s" tcpip 5555 >/dev/null 2>&1; sleep 1
+    if adb connect "$ip:5555" 2>/dev/null | grep -q "connected"; then
+      # carry name + stay-awake over to the wireless serial so the window keeps its name
+      reg_has "$s" && reg_set "$ip:5555" "$(reg_field "$s" 2)" "$(reg_field "$s" 3)"
+      ok "$n wireless at $ip:5555 — you can unplug the cable"; f=1
+    else err "$n: couldn't connect wirelessly ($ip)"; fi
+  done; [ $f -eq 0 ] && err "No connected phone matches '$1'"; return 0; }
+cmd_record(){ local devs f=0; need_devices
+  local dir="${XDG_VIDEOS_DIR:-$HOME/Videos}/cliscrpy"; mkdir -p "$dir"
+  for s in $devs; do matches "$(name_of "$s")" "$1" || continue
+    local n file; n=$(name_of "$s"); f=1
+    is_open "$n" && { warn "$n is already open — run ${C}cliscrpy close $n${N} first"; continue; }
+    file="$dir/$n-$(date +%Y%m%d-%H%M%S).mp4"
+    local args=(-s "$s" --no-audio --video-bit-rate="$BITRATE" --record "$file" --window-title "Phone-$n")
+    [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
+    setsid scrcpy "${args[@]}" >"$LOG_DIR/$n.log" 2>&1 </dev/null &
+    ok "Recording $n → $file"
+  done; [ $f -eq 0 ] && { err "No connected phone matches '$1'"; return; }
+  info "Close the window to stop recording"; }
+cmd_scan(){ local devs; need_devices
+  for s in $devs; do
+    if reg_has "$s"; then info "$(reg_field "$s" 2) already registered"
+    else local m; m=$(model_of "$s"); reg_set "$s" "${m:-$s}" on; ok "Registered ${m:-$s} ($s)"; fi
+  done; }
+valid_name(){ [[ -n "$1" && "$1" =~ ^[^[:space:]]+$ ]]; }
+cmd_add(){ { [ -z "$1" ] || ! valid_name "$2"; } && { err "Usage: cliscrpy add <serial> <name>  (name without spaces)"; exit 1; }
+  reg_set "$1" "$2" on; ok "Registered $2 ($1)"; }
+cmd_rename(){ local ss s; ss=$(serials_by_name "$1"); { [ -z "$ss" ] || ! valid_name "$2"; } && { err "Usage: cliscrpy rename <name> <new>"; exit 1; }
+  for s in $ss; do reg_set "$s" "$2" "$(reg_field "$s" 3)"; done; ok "$1 → $2"; }
+cmd_remove(){ local ss s; ss=$(serials_by_name "$1"); [ -z "$ss" ] && { err "'$1' not registered"; exit 1; }
+  for s in $ss; do reg_del "$s"; done; ok "$1 removed"; }
+cmd_awake(){ [[ -z "$1" || ( "$2" != on && "$2" != off ) ]] && { err "Usage: cliscrpy awake <name> on|off"; exit 1; }
+  local ss s; ss=$(resolve "$1")
+  [ -z "$ss" ] && { err "'$1' not found — run ${C}cliscrpy status${N}"; exit 1; }
+  for s in $ss; do set_awake "$s" "$2"; done; }
+cmd_devices(){ echo; [ -s "$DEVICES" ] || { info "No registered devices. Run: cliscrpy scan"; echo; return; }
+  printf "  ${B}%-14s %-18s %s${N}\n" NAME SERIAL AWAKE; awk '{printf "  %-14s %-18s %s\n",$2,$1,$3}' "$DEVICES"; echo; }
+cmd_logs(){ [ -z "$1" ] && { err "Usage: cliscrpy logs <name>"; exit 1; }
+  local f; f=$(ls -t "$LOG_DIR"/*.log 2>/dev/null | awk -F/ -v q="$1" 'index(tolower($NF), tolower(q)){print; exit}')
+  [ -z "$f" ] && { err "No log for '$1'"; exit 1; }; tail -n 40 "$f"; }
+
+banner(){ cat <<A
+${M}
+   ┌─────────┐  ${B}${C} ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗${N}${M}
+   │ ┌─────┐ │  ${B}${C}██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝${N}${M}
+   │ │ ▶ ▶ │ │  ${B}${C}██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝ ${N}${M}
+   │ │     │ │  ${B}${C}██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝  ${N}${M}
+   │ └─────┘ │  ${B}${C}╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║   ${N}${M}
+   └────●────┘  ${B}${C} ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝   ${N}
+                ${D}by @nerdcuba · CLI + scrcpy · Android fleet control · v$VERSION${N}
+A
+}
+row(){ printf "   %s  ${C}%-9s${N} ${D}%-17s${N} %s\n" "$1" "$2" "$3" "$4"; }
+LINE="${D}────────────────────────────────────────────────────────────${N}"
+page(){ local t="$1" d="$2" u="$3"; shift 3
+  echo; echo "   ${B}${M}▌${N} ${B}cliscrpy $t${N}"; echo "   $LINE"; echo "   $d"; echo
+  echo "   ${B}USAGE${N}"; echo "     ${C}$u${N}"; echo; local m=ex; echo "   ${B}EXAMPLES${N}"
+  for l in "$@"; do [ "$l" = "--notes" ] && { m=notes; echo; echo "   ${B}NOTES${N}"; continue; }
+    [ $m = ex ] && echo "     ${G}\$${N} $l" || echo "     ${Y}›${N} $l"; done; echo; }
+cmd_help(){ case "$1" in
+  "") banner; echo "   $LINE"
+    echo "   ${B}MIRRORING${N}"
+    row "📱" open    "[name]"          "Open all phones, or one by name"
+    row "✖ " close   "[name]"          "Close all mirrors, or one"
+    row "↻ " restart "[name]"          "Restart mirrors (fixes frozen windows)"
+    row "◉ " status  ""                "Connected phones and their state"
+    row "📡" wifi    "[name]"          "Switch a phone to wireless (unplug USB)"
+    row "⏺ " record  "[name]"          "Record the screen to a video file"
+    row "📜" logs    "<name>"          "Latest log of a phone"
+    echo; echo "   ${B}DEVICES${N}"
+    row "🔍" scan    ""                "Auto-register connected phones"
+    row "➕" add     "<serial> <name>" "Register a phone with a custom name"
+    row "✎ " rename  "<name> <new>"    "Rename a phone"
+    row "🗑 " remove  "<name>"          "Unregister a phone"
+    row "☀ " awake   "<name> on|off"   "Keep screen on while mirroring"
+    row "📋" devices ""                "List registered phones"
+    echo; echo "   ${B}SETTINGS${N}"
+    row "⚙ " config  ""                "Bitrate, resolution, audio…"
+    echo "   $LINE"
+    echo "   ${D}Run${N} ${C}cliscrpy help <command>${N} ${D}for details · by @nerdcuba${N}"; echo ;;
+  open) page open "Open a mirror window per connected phone, or only matching ones. Windows are titled Phone-<name> so your WM can place them." "cliscrpy open [name]" "cliscrpy" "cliscrpy open pixel" "cliscrpy pixel7" --notes "Matching is partial and case-insensitive." ;;
+  close|stop) page close "Close mirror windows. Without a name, closes all." "cliscrpy close [name]" "cliscrpy close" "cliscrpy close oneplus" ;;
+  restart) page restart "Close and reopen mirrors. Use it when a window freezes." "cliscrpy restart [name]" "cliscrpy restart pixel7" ;;
+  status|ls|list) page status "Show every phone adb sees: state, stay-awake, mirror status." "cliscrpy status" "cliscrpy status" --notes "${Y}unauthorized${N}: accept the USB prompt on the phone." ;;
+  wifi) page wifi "Switch a USB-connected phone to wireless adb, so you can unplug the cable and keep mirroring over Wi-Fi." "cliscrpy wifi [name]" "cliscrpy wifi" "cliscrpy wifi pixel7" --notes "Phone and PC must be on the same Wi-Fi." "After it says 'wireless', unplug and run 'cliscrpy open'." ;;
+  record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." ;;
+  logs|log) page logs "Print the last 40 lines of a phone's scrcpy log." "cliscrpy logs <name>" "cliscrpy logs pixel6" ;;
+  scan) page scan "Register connected phones by their model name." "cliscrpy scan" "cliscrpy scan" ;;
+  add) page add "Register a phone with a custom name. Serial comes from 'cliscrpy status'." "cliscrpy add <serial> <name>" "cliscrpy add 69d2ec0c OnePlus8T" ;;
+  rename|mv) page rename "Rename a registered phone (and its window title)." "cliscrpy rename <name> <new>" "cliscrpy rename KB2005 OnePlus8T" ;;
+  remove|rm) page remove "Unregister a phone. It still opens by its model name." "cliscrpy remove <name>" "cliscrpy remove Pixel6" ;;
+  awake) page awake "Keep the screen on while mirroring. Some phones don't allow it." "cliscrpy awake <name> on|off" "cliscrpy awake OnePlus8T off" --notes "If rejected, cliscrpy disables it automatically." ;;
+  devices) page devices "List registered phones and their settings." "cliscrpy devices" "cliscrpy devices" ;;
+  config) page config "Open the settings file in your editor." "cliscrpy config" "cliscrpy config" --notes "BITRATE, MAX_SIZE, AUDIO, EXTRA_ARGS" ;;
+  *) echo; echo "   Unknown command '$1'. Run ${C}cliscrpy help${N}"; echo ;;
+  esac; }
+
+case "${1:-}" in help|-h|--help) cmd_help "$2"; exit 0;; -v|--version) echo "cliscrpy v$VERSION by @nerdcuba"; exit 0;; config) ${EDITOR:-nano} "$SETTINGS"; exit 0;; esac
+check_deps
+case "${1:-open}" in
+  open) cmd_open "$2";; close|stop) cmd_close "$2";; restart) cmd_close "$2"; sleep 1; cmd_open "$2";;
+  status|ls|list) cmd_status;; wifi) cmd_wifi "$2";; record|rec) cmd_record "$2";; logs|log) cmd_logs "$2";;
+  scan) cmd_scan;; add) cmd_add "$2" "$3";; rename|mv) cmd_rename "$2" "$3";; remove|rm) cmd_remove "$2";;
+  awake) cmd_awake "$2" "$3";; devices) cmd_devices;;
+  *) known=0; for s in $(connected); do matches "$(name_of "$s")" "$1" && known=1; done
+     awk -v q="$1" 'index(tolower($2), tolower(q)){f=1} END{exit !f}' "$DEVICES" && known=1
+     if [ $known -eq 1 ]; then cmd_open "$1"; else err "Unknown command or phone: $1 — run ${C}cliscrpy help${N}"; exit 1; fi;;
+esac
