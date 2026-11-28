@@ -43,6 +43,10 @@ case "$*" in
   "install -r "*)     [ -f "$3" ] && echo "Performing Streamed Install" && echo "Success" || { echo "adb: failed to stat $3"; exit 1; } ;;
   "exec-out screencap -p") printf 'PNGDATA-%s' "$model" ;;
   "shell am start"*)  case "$*" in *broken*) echo "Error: Activity not started, unable to resolve Intent";; *) echo "Starting: Intent";; esac ;;
+  "uninstall com.ok"*) echo "Success" ;;
+  "uninstall "*)      echo "Failure [DELETE_FAILED_INTERNAL_ERROR]"; exit 1 ;;
+  "shell pm path com.ok"*) echo "package:/data/app/base.apk" ;;
+  "shell pm path"*)   : ;;
   "shell pm clear com.ok"*) echo "Success" ;;
   "shell pm clear"*)  echo "Failed" ;;
   "shell "*)          s="$*"; echo "out:$model:${s#shell }" ;;
@@ -166,6 +170,13 @@ check "install on every phone" [ "$(grep -c installed <<<"$o")" -eq 2 ]
 o=$(out install "$T/app.apk" zztestb)
 check "install filtered by name" [ "$(grep -c installed <<<"$o")" -eq 1 ]
 check "install: missing file → usage" has "Usage: cliscrpy install" "$(out install nope.apk)"
+o=$(out uninstall-app com.ok.app)
+check "uninstall-app on every phone" [ "$(grep -c "uninstalled com.ok.app" <<<"$o")" -eq 2 ]
+o=$(out uninstall-app com.missing.app zztesta); rc=$?
+check "uninstall-app: missing app reported plainly" has "com.missing.app is not installed" "$o"
+check "uninstall-app: failure → exit 1" [ $rc -eq 1 ]
+check "uninstall-app filtered by name" [ "$(out uninstall-app com.ok.app zztestb | grep -c uninstalled)" -eq 1 ]
+check "uninstall-app rejects bad package names" has "Usage: cliscrpy uninstall-app" "$(out uninstall-app 'a;b')"
 out shot >/dev/null
 check "shot saves one PNG per phone" [ "$(ls "$XDG_PICTURES_DIR/cliscrpy" | wc -l | tr -d ' ')" -eq 2 ]
 check "shot content" grep -q "PNGDATA-ZzTestB" "$XDG_PICTURES_DIR"/cliscrpy/ZzTestB-*.png

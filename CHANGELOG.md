@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1 — 2026-11-28
+- `uninstall-app <package> [name]`: uninstall an app from every phone in parallel. Says plainly when the app isn't installed.
+- Help: icons that every terminal font has (🔄 reconnect, 💻 run) and a wider command column.
+
 ## 3.0 — 2026-11-28
 
 ### Fleet control

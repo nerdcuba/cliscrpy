@@ -19,7 +19,7 @@ and hunting for the right window. cliscrpy wraps it in a single command:
 
 - give each phone a **name** instead of a serial,
 - open, close and restart mirrors for **all phones or just one**,
-- **install apps, take screenshots, open deep links** and run commands on every phone at once,
+- **install and uninstall apps, take screenshots, open deep links** and run commands on every phone at once,
 - go **wireless** (with or without a cable) and **record** without memorizing scrcpy options,
 - keep your **settings** (bitrate, resolution, audio, extra flags) in one file.
 
@@ -106,6 +106,7 @@ same time, it still shows up once.
 | Command | Description |
 | --- | --- |
 | `install <apk> [name]` | Install or update an app on every phone, in parallel |
+| `uninstall-app <package> [name]` | Uninstall an app from every phone, in parallel |
 | `shot [name]` | Save a screenshot of every phone to `~/Pictures/cliscrpy` |
 | `url <url> [name]` | Open a URL or deep link everywhere |
 | `clear <package> [name]` | Clear an app's data everywhere (fresh start) |
@@ -167,7 +168,7 @@ for_window [title="^Phone-Pixel7$"] move container to workspace 5
 
 - **Named fleet**: a tiny registry (`~/.config/cliscrpy/devices.conf`) maps hardware serials to names.
 - **One phone, one entry**: phones are identified by hardware serial, the same over USB and Wi-Fi.
-- **Parallel fleet actions**: install, screenshot, deep link, clear and run on every phone at once.
+- **Parallel fleet actions**: install, uninstall, screenshot, deep link, clear and run on every phone at once.
 - **Smart stay-awake**: if a phone refuses it, cliscrpy turns it off for that phone and reopens the mirror.
 - **Robust mirrors**: tracked by PID; frozen ones are force-closed.
 - **Per-phone logs** in `~/.local/state/cliscrpy/`.
