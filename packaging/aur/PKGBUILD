@@ -1,0 +1,31 @@
+# Maintainer: nerdcuba <nerdcuba at users dot noreply dot github dot com>
+pkgname=cliscrpy
+pkgver=3.0
+pkgrel=1
+pkgdesc="A clean CLI on top of scrcpy to mirror and control a fleet of Android phones"
+arch=('any')
+url="https://github.com/nerdcuba/cliscrpy"
+license=('MIT')
+depends=('bash' 'scrcpy' 'android-tools')
+optdepends=('libnotify: desktop notifications')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+check() {
+  cd "$pkgname-$pkgver"
+  bash -n cliscrpy
+  [ "$(./cliscrpy --version)" = "cliscrpy v$pkgver by @nerdcuba" ]
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 cliscrpy "$pkgdir/usr/bin/cliscrpy"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -dm755 "$pkgdir/usr/share/bash-completion/completions" \
+                 "$pkgdir/usr/share/zsh/site-functions" \
+                 "$pkgdir/usr/share/fish/vendor_completions.d"
+  ./cliscrpy completion bash > "$pkgdir/usr/share/bash-completion/completions/cliscrpy"
+  ./cliscrpy completion zsh  > "$pkgdir/usr/share/zsh/site-functions/_cliscrpy"
+  ./cliscrpy completion fish > "$pkgdir/usr/share/fish/vendor_completions.d/cliscrpy.fish"
+}
