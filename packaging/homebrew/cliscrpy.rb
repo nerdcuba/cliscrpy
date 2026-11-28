@@ -1,8 +1,8 @@
 class Cliscrpy < Formula
   desc "Clean CLI on top of scrcpy to mirror and control a fleet of Android phones"
   homepage "https://github.com/nerdcuba/cliscrpy"
-  url "https://github.com/nerdcuba/cliscrpy/archive/refs/tags/v3.0.tar.gz"
-  sha256 "fdc21b52c751898adf629f2419bf75414b76d50c68929eb56c38e3af7fd1003d"
+  url "https://github.com/nerdcuba/cliscrpy/archive/refs/tags/v3.1.tar.gz"
+  sha256 "0febccb84ede7a4c385210bdcdda583a9b2c0a97fa7b847c5a32be97a094c3e7"
   license "MIT"
 
   depends_on "bash"
