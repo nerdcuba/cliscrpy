@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="3.0"
+VERSION="3.1"
 REPO_RAW="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main"
 
 # Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
@@ -29,7 +29,7 @@ info() { echo "  ${C}•${N} $*"; }
 warn() { echo "  ${Y}!${N} $*"; }
 err()  { echo "  ${R}✘${N} $*" >&2; }
 
-COMMANDS="open close restart status wifi pair reconnect record logs install shot url clear run
+COMMANDS="open close restart status wifi pair reconnect record logs install uninstall-app shot url clear run
 scan add rename remove awake devices config doctor update uninstall completion help"
 
 # ---------------------------------------------------------------- setup
@@ -387,6 +387,20 @@ cmd_install() {
   fleet_run "installed" do_install "$1"
 }
 
+do_uninstall_app() {
+  local o; o=$(adb -s "$2" uninstall "$1" </dev/null 2>&1 | tr -d '\r')
+  grep -q "^Success" <<<"$o" && return 0
+  # adb's error for a missing app is cryptic (DELETE_FAILED_INTERNAL_ERROR): say it plainly
+  if [ -z "$(adb -s "$2" shell pm path "$1" </dev/null 2>/dev/null | tr -d '\r')" ]; then echo "$1 is not installed"
+  else echo "$o"; fi
+  return 1
+}
+cmd_uninstall_app() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_.]+$ ]] || { err "Usage: cliscrpy uninstall-app <package> [name]  (e.g. com.example.app)"; exit 1; }
+  pick_targets "${2:-}"
+  fleet_run "uninstalled $1" do_uninstall_app "$1"
+}
+
 do_shot() {
   local file; file="$1/$(name_of "$2")-$(date +%Y%m%d-%H%M%S).png"
   adb -s "$2" exec-out screencap -p > "$file" && [ -s "$file" ] && echo "$file"
@@ -542,7 +556,7 @@ _cliscrpy() {
              else COMPREPLY=(\$(compgen -W "\$names" -- "\$cur")); fi ;;
     awake) if [ "\$COMP_CWORD" -eq 3 ]; then COMPREPLY=(\$(compgen -W "on off" -- "\$cur"))
            else COMPREPLY=(\$(compgen -W "\$names" -- "\$cur")); fi ;;
-    url|clear|run) [ "\$COMP_CWORD" -eq 3 ] && COMPREPLY=(\$(compgen -W "\$names" -- "\$cur")) ;;
+    url|clear|run|uninstall-app) [ "\$COMP_CWORD" -eq 3 ] && COMPREPLY=(\$(compgen -W "\$names" -- "\$cur")) ;;
     uninstall) COMPREPLY=(\$(compgen -W "--purge" -- "\$cur")) ;;
     *) COMPREPLY=(\$(compgen -W "\$names" -- "\$cur")) ;;
   esac
@@ -560,7 +574,7 @@ _cliscrpy() {
     completion) compadd bash zsh fish ;;
     install) if (( CURRENT == 3 )); then _files -g '*.apk'; else compadd -a names; fi ;;
     awake) if (( CURRENT == 4 )); then compadd on off; else compadd -a names; fi ;;
-    url|clear|run) (( CURRENT == 4 )) && compadd -a names ;;
+    url|clear|run|uninstall-app) (( CURRENT == 4 )) && compadd -a names ;;
     uninstall) compadd -- --purge ;;
     *) compadd -a names ;;
   esac
@@ -576,7 +590,7 @@ complete -c cliscrpy -n "__fish_seen_subcommand_from help" -a "$cmds"
 complete -c cliscrpy -n "__fish_seen_subcommand_from completion" -a "bash zsh fish"
 complete -c cliscrpy -n "__fish_seen_subcommand_from uninstall" -a "--purge"
 complete -c cliscrpy -n "__fish_seen_subcommand_from install; and test (count (commandline -opc)) -eq 2" -F -a "(__fish_complete_suffix .apk)"
-complete -c cliscrpy -n "__fish_seen_subcommand_from install url clear run; and test (count (commandline -opc)) -eq 3" -a "(cliscrpy __names)"
+complete -c cliscrpy -n "__fish_seen_subcommand_from install uninstall-app url clear run; and test (count (commandline -opc)) -eq 3" -a "(cliscrpy __names)"
 complete -c cliscrpy -n "__fish_seen_subcommand_from awake; and test (count (commandline -opc)) -eq 3" -a "on off"
 complete -c cliscrpy -n "__fish_seen_subcommand_from awake; and test (count (commandline -opc)) -eq 2" -a "(cliscrpy __names)"
 complete -c cliscrpy -n "__fish_seen_subcommand_from open close restart wifi record logs shot rename remove" -a "(cliscrpy __names)"
@@ -599,7 +613,7 @@ ${M}
                 ${D}by @nerdcuba · CLI + scrcpy · Android fleet control · v$VERSION${N}
 A
 }
-row() { printf "   %s  ${C}%-10s${N} ${D}%-17s${N} %s\n" "$1" "$2" "$3" "$4"; }
+row() { printf "   %s  ${C}%-13s${N} ${D}%-17s${N} %s\n" "$1" "$2" "$3" "$4"; }
 LINE="${D}────────────────────────────────────────────────────────────${N}"
 page() {
   local t="$1" d="$2" u="$3"; shift 3
@@ -625,6 +639,7 @@ cmd_help() { case "${1:-}" in
     row "🔄" reconnect ""                "Reconnect known phones over Wi-Fi"
     echo; echo "   ${B}FLEET${N}"
     row "📦" install   "<apk> [name]"    "Install an app on every phone"
+    row "🚮" uninstall-app "<pkg> [name]" "Uninstall an app from every phone"
     row "📸" shot      "[name]"          "Screenshot every phone"
     row "🌐" url       "<url> [name]"    "Open a link or deep link everywhere"
     row "🧹" clear     "<pkg> [name]"    "Clear an app's data everywhere"
@@ -652,6 +667,7 @@ cmd_help() { case "${1:-}" in
   record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy (~/Movies on macOS) while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." ;;
   logs|log) page logs "Print the last 40 lines of a phone's scrcpy log." "cliscrpy logs <name>" "cliscrpy logs pixel6" ;;
   install) page install "Install (or update) an APK on every connected phone in parallel, or only on matching ones." "cliscrpy install <file.apk> [name]" "cliscrpy install app-debug.apk" "cliscrpy install app.apk pixel" ;;
+  uninstall-app) page uninstall-app "Uninstall an app from every connected phone in parallel, or only from matching ones." "cliscrpy uninstall-app <package> [name]" "cliscrpy uninstall-app com.example.app" "cliscrpy uninstall-app com.example.app pixel6" --notes "Find package names with: cliscrpy run \"pm list packages -3\"" "Not to be confused with 'cliscrpy uninstall', which removes cliscrpy itself." ;;
   shot) page shot "Save a screenshot of every phone to ~/Pictures/cliscrpy." "cliscrpy shot [name]" "cliscrpy shot" "cliscrpy shot pixel7" ;;
   url) page url "Open a URL or deep link on every phone — handy to jump straight to a screen of your app." "cliscrpy url <url> [name]" "cliscrpy url https://example.com" "cliscrpy url myapp://profiles pixel" ;;
   clear) page clear "Clear an app's data and cache on every phone (like a fresh install)." "cliscrpy clear <package> [name]" "cliscrpy clear com.example.app" ;;
@@ -700,6 +716,7 @@ case "${1:-open}" in
   record|rec)     cmd_record "${2:-}" ;;
   logs|log)       cmd_logs "${2:-}" ;;
   install)        cmd_install "${2:-}" "${3:-}" ;;
+  uninstall-app)  cmd_uninstall_app "${2:-}" "${3:-}" ;;
   shot)           cmd_shot "${2:-}" ;;
   url)            cmd_url "${2:-}" "${3:-}" ;;
   clear)          cmd_clear "${2:-}" "${3:-}" ;;
