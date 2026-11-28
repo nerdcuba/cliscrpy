@@ -104,7 +104,7 @@ notify() {
 }
 
 # ---------------------------------------------------------------- registry
-# Phones are keyed by their hardware serial (ro.serialno), which stays the same over
+# Phones are keyed by their hardware serial (ro.boot.serialno), which stays the same over
 # USB, `adb tcpip` and Wi-Fi debugging. All edits use exact field matching (awk), never regex.
 
 reg_field() { awk -v s="$1" -v f="$2" '$1==s{print $f; exit}' "$DEVICES"; }
@@ -149,10 +149,15 @@ load_fleet() {
   while read -r t; do
     [ -z "$t" ] && continue
     # </dev/null: adb shell reads stdin and would swallow the rest of the device list
-    info=$(adb -s "$t" shell 'getprop ro.serialno; getprop ro.product.model' </dev/null 2>/dev/null | tr -d '\r')
-    h=$(sed -n 1p <<<"$info" | tr -d ' '); m=$(sed -n 2p <<<"$info" | tr -d ' ')
-    # some cheap phones report a bogus serial: fall back to the transport so phones never merge
-    case "$h" in ""|unknown|0123456789ABCDEF|0000000000000000) h="$t" ;; esac
+    info=$(adb -s "$t" shell 'getprop ro.boot.serialno; getprop ro.serialno; getprop ro.product.model' </dev/null 2>/dev/null | tr -d '\r')
+    m=$(sed -n 3p <<<"$info" | tr -d ' ')
+    # ro.boot.serialno is set by the bootloader and stays put; ro.serialno can be spoofed or
+    # randomized. Some cheap phones report a bogus value: fall back so phones never merge.
+    h=""; local cand
+    for cand in "$(sed -n 1p <<<"$info" | tr -d ' ')" "$(sed -n 2p <<<"$info" | tr -d ' ')" "$t"; do
+      case "$cand" in ""|unknown|0123456789ABCDEF|0000000000000000) continue ;; esac
+      h="$cand"; break
+    done
     HWID[$t]="$h"; MODEL[$t]="${m:-$h}"
     # adopt a v2 entry keyed by this transport serial
     if [ "$t" != "$h" ] && reg_has "$t"; then

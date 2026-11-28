@@ -10,7 +10,7 @@
 - `run "<cmd>" [name]` — run an adb shell command everywhere.
 
 ### Wireless
-- Phones are identified by their hardware serial, so a phone shows up once whether it's on USB, Wi-Fi or both (USB is preferred for mirroring).
+- Phones are identified by their hardware serial (`ro.boot.serialno`, which apps and modules can't spoof), so a phone shows up once whether it's on USB, Wi-Fi or both (USB is preferred for mirroring).
 - `pair <ip:port> <code>` — pair over Wi-Fi without a cable (Android 11+).
 - `reconnect` — reconnect known phones over Wi-Fi via mDNS or their last known IP.
 - `status` shows the link (`usb`, `wifi`, `usb+wifi`).

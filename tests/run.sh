@@ -15,7 +15,8 @@ REG="$XDG_CONFIG_HOME/cliscrpy/devices.conf"; CONF="$XDG_CONFIG_HOME/cliscrpy/se
 STATE="$XDG_STATE_HOME/cliscrpy"
 
 # fake adb
-#   $FAKE_DEVS: "transport state model hwid ip" — what `adb devices` sees
+#   $FAKE_DEVS: "transport state model hwid ip [spoofed]" — what `adb devices` sees.
+#               hwid is ro.boot.serialno; ro.serialno is hwid, or random when spoofed=spoof
 #   $FAKE_NET:  "ip hwid model" — phones reachable with `adb connect ip:port`
 #   $FAKE_MDNS: raw `adb mdns services` output
 cat > "$T/bin/adb" <<'EOF'
@@ -34,8 +35,9 @@ esac
 [ "${1:-}" = shell ] && cat >/dev/null   # like real adb shell: reads (and swallows) stdin
 row=$(awk -v t="$t" '$1==t{print; exit}' "$FAKE_DEVS")
 model=$(awk '{print $3}' <<<"$row"); hw=$(awk '{print $4}' <<<"$row"); ip=$(awk '{print $5}' <<<"$row")
+sn="$hw"; [ "$(awk '{print $6}' <<<"$row")" = spoof ] && sn="RAND$RANDOM"
 case "$*" in
-  *ro.serialno*)      echo "$hw"; echo "$model" ;;
+  *ro.boot.serialno*) echo "$hw"; echo "$sn"; echo "$model" ;;
   *"ip -f inet"*)     echo "    inet $ip/24 brd" ;;
   tcpip*)             echo "restarting in TCP mode port: 5555" ;;
   "install -r "*)     [ -f "$3" ] && echo "Performing Streamed Install" && echo "Success" || { echo "adb: failed to stat $3"; exit 1; } ;;
@@ -149,6 +151,11 @@ setdevs "AAA device ZzTestA HWA 192.168.1.50" "BBB device ZzTestB HWB 192.168.1.
 o=$(out status)
 check "status lists every phone" [ "$(grep -c ZzTest <<<"$o")" -eq 4 ]
 check "bogus serials don't merge phones" bash -c "grep -q CCC <<<'$o' && grep -q DDD <<<'$o'"
+reset
+setdevs "AAA device ZzTestA HWA 192.168.1.50 spoof"
+out scan >/dev/null; out status >/dev/null; out status >/dev/null
+check "spoofed ro.serialno: identity stays on the boot serial" grep -qx "HWA ZzTestA on -" "$REG"
+check "spoofed ro.serialno: no stray entries" [ "$(wc -l < "$REG" | tr -d ' ')" -eq 1 ]
 
 echo "· fleet"
 reset
