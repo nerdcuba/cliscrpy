@@ -9,7 +9,7 @@ license=('MIT')
 depends=('bash' 'scrcpy' 'android-tools')
 optdepends=('libnotify: desktop notifications')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('fdc21b52c751898adf629f2419bf75414b76d50c68929eb56c38e3af7fd1003d')
 
 check() {
   cd "$pkgname-$pkgver"
