@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="2.2"
+VERSION="2.3"
 
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cliscrpy"
 DEVICES="$CONF_DIR/devices.conf"
