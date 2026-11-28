@@ -1,10 +1,11 @@
 # cliscrpy
 
-**A clean CLI on top of [scrcpy](https://github.com/Genymobile/scrcpy) to mirror and control a whole fleet of Android phones from your Linux desktop.**
+**A clean CLI on top of [scrcpy](https://github.com/Genymobile/scrcpy) to mirror and control a whole fleet of Android phones from your Linux or macOS desktop.**
 
 ![shell](https://img.shields.io/badge/shell-bash-121011?logo=gnubash&logoColor=white)
 ![scrcpy](https://img.shields.io/badge/powered%20by-scrcpy-3DDC84?logo=android&logoColor=white)
-![platform](https://img.shields.io/badge/platform-Linux-333?logo=linux&logoColor=white)
+![platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-333)
+[![test](https://github.com/nerdcuba/cliscrpy/actions/workflows/test.yml/badge.svg)](https://github.com/nerdcuba/cliscrpy/actions/workflows/test.yml)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
 <p align="center">
@@ -37,12 +38,22 @@ git clone https://github.com/nerdcuba/cliscrpy.git
 cd cliscrpy && ./install.sh
 ```
 
-This installs `cliscrpy` to `~/.local/bin` and adds a desktop launcher.
+This installs `cliscrpy` to `~/.local/bin` (plus a desktop launcher on Linux).
 Make sure `~/.local/bin` is in your `PATH`.
 
-**Requirements:** `bash` 4+, [`scrcpy`](https://github.com/Genymobile/scrcpy) and `adb`.
+**Requirements:** `bash` 4.4+, [`scrcpy`](https://github.com/Genymobile/scrcpy) and `adb`.
 If they're missing, cliscrpy detects your package manager (pacman, apt, dnf, zypper,
-xbps) and offers to install them.
+xbps, Homebrew) and offers to install them.
+
+### macOS
+
+macOS ships bash 3.2, so install a modern one with [Homebrew](https://brew.sh) first.
+cliscrpy picks it up automatically, even when started from the system bash:
+
+```bash
+brew install bash scrcpy
+brew install --cask android-platform-tools
+```
 
 On each phone, enable **Developer options → USB debugging** and accept the prompt the
 first time you plug it in.
@@ -66,7 +77,7 @@ cliscrpy restart pixel7  # fix a frozen window
 | `restart [name]` | Close and reopen mirrors |
 | `status` | Every phone adb sees: name, serial, state, stay-awake, mirror |
 | `wifi [name]` | Switch a USB phone to wireless adb, then unplug the cable |
-| `record [name]` | Mirror and record to `~/Videos/cliscrpy/<name>-<date>.mp4` |
+| `record [name]` | Mirror and record to `~/Videos/cliscrpy/<name>-<date>.mp4` (`~/Movies` on macOS) |
 | `logs <name>` | Last 40 lines of a phone's scrcpy log |
 
 ### Devices
@@ -104,8 +115,12 @@ Run `cliscrpy help <command>` for details on any command.
 
 ## Platform
 
-cliscrpy targets **Linux** (it relies on bash 4+, GNU tools and `setsid`).
-macOS is not supported.
+- **Linux** — any distro with bash 4.4+.
+- **macOS** — with Homebrew's bash (see above). Notifications go to Notification Center.
+- **Windows** — not supported. If you'd like it, [open an issue](https://github.com/nerdcuba/cliscrpy/issues).
+
+The test suite (`tests/run.sh`) runs on Linux and macOS in CI, using fake `adb` and
+`scrcpy`, so it never needs a real phone.
 
 ## License
 

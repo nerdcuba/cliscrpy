@@ -1,0 +1,25 @@
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install modern bash (macOS)
+        if: runner.os == 'macOS'
+        run: brew install bash || true
+      - name: Test suite
+        run: tests/run.sh
+      - name: Old system bash re-execs with Homebrew bash (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          /bin/bash --version | head -1
+          /bin/bash ./cliscrpy --version
+          /bin/bash ./cliscrpy help | grep -q MIRRORING

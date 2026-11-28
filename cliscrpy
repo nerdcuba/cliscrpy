@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="2.3"
+VERSION="2.4"
+
+# Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
+# (Keep this block bash-3.2 compatible.)
+if [ "${BASH_VERSINFO[0]:-0}" -lt 4 ] || { [ "${BASH_VERSINFO[0]}" -eq 4 ] && [ "${BASH_VERSINFO[1]}" -lt 4 ]; }; then
+  if [ -z "${CLISCRPY_REEXEC:-}" ]; then
+    for b in /opt/homebrew/bin/bash /usr/local/bin/bash; do
+      [ -x "$b" ] && CLISCRPY_REEXEC=1 exec "$b" "$0" "$@"
+    done
+  fi
+  echo "cliscrpy needs bash 4.4 or newer (this is bash $BASH_VERSION)." >&2
+  [ "$(uname -s)" = Darwin ] && echo "Install it with:  brew install bash" >&2
+  exit 1
+fi
+IS_MAC=0; [ "$(uname -s)" = Darwin ] && IS_MAC=1
 
 CONF_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/cliscrpy"
 DEVICES="$CONF_DIR/devices.conf"
@@ -18,11 +32,19 @@ source "$SETTINGS"
 LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cliscrpy"
 mkdir -p "$LOG_DIR"
 # Parse EXTRA_ARGS honoring quotes (xargs does shell-like splitting, no code execution)
-EXTRA=(); [ -n "${EXTRA_ARGS:-}" ] && mapfile -d '' -t EXTRA < <(printf '%s' "$EXTRA_ARGS" | xargs -r printf '%s\0')
+EXTRA=(); [[ "${EXTRA_ARGS:-}" =~ [^[:space:]] ]] && mapfile -d '' -t EXTRA < <(printf '%s' "$EXTRA_ARGS" | xargs printf '%s\0')
 
 B=$'\e[1m'; D=$'\e[2m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; M=$'\e[35m'; N=$'\e[0m'
 ok(){ echo "  ${G}✔${N} $*"; }; info(){ echo "  ${C}•${N} $*"; }
 warn(){ echo "  ${Y}!${N} $*"; }; err(){ echo "  ${R}✘${N} $*" >&2; }
+# Desktop notification: notify-send on Linux, Notification Center on macOS
+notify(){ if command -v notify-send >/dev/null; then notify-send "cliscrpy" "$1"
+  elif [ $IS_MAC -eq 1 ]; then local m=${1//\\/\\\\}; m=${m//\"/\\\"}
+    osascript -e "display notification \"$m\" with title \"cliscrpy\"" >/dev/null 2>&1; fi; }
+# Start scrcpy detached from this terminal (setsid isn't available on macOS)
+detach(){ if command -v setsid >/dev/null; then setsid "$@"; else nohup "$@"; fi; }
+# Names of open mirrors, read from scrcpy's own command lines (portable ps, never matches grep)
+open_mirrors(){ ps axo args= | awk '$1 ~ /(^|\/)scrcpy$/ || $2 ~ /(^|\/)scrcpy$/' | grep -o "window-title Phone-[^ ]*" | sed 's/^window-title Phone-//' | sort -u; }
 
 check_deps(){
   local missing=() ns=0 na=0
@@ -37,13 +59,19 @@ check_deps(){
   elif command -v dnf          >/dev/null; then pm="Fedora";   cmd="sudo dnf install"
   elif command -v zypper       >/dev/null; then pm="openSUSE"; cmd="sudo zypper install"
   elif command -v xbps-install >/dev/null; then pm="Void";     cmd="sudo xbps-install -S"
-  elif command -v brew         >/dev/null; then pm="Homebrew"; cmd="brew install"; PA="android-platform-tools"
+  elif command -v brew         >/dev/null; then pm="Homebrew"
   fi
-  local pkgs=""; [ $ns -eq 1 ] && pkgs+=" $PS"; [ $na -eq 1 ] && pkgs+=" $PA"; pkgs="${pkgs# }"
-  if [ -n "$cmd" ]; then
-    echo "  ${B}Install on $pm:${N}"; echo "     ${C}$cmd $pkgs${N}"; echo
+  local full=""
+  if [ "$pm" = Homebrew ]; then   # adb is a cask on Homebrew
+    [ $ns -eq 1 ] && full="brew install scrcpy"
+    [ $na -eq 1 ] && full="${full:+$full && }brew install --cask android-platform-tools"
+  elif [ -n "$cmd" ]; then
+    local pkgs=""; [ $ns -eq 1 ] && pkgs+=" $PS"; [ $na -eq 1 ] && pkgs+=" $PA"; full="$cmd${pkgs}"
+  fi
+  if [ -n "$full" ]; then
+    echo "  ${B}Install on $pm:${N}"; echo "     ${C}$full${N}"; echo
     if [ -t 0 ]; then printf "  ${B}Install now?${N} [Y/n] "; read -r a
-      if [[ -z "$a" || "$a" =~ ^[Yy] ]]; then echo; eval "$cmd $pkgs" && { echo; ok "Done. Run ${C}cliscrpy${N} again."; }; exit $?; fi
+      if [[ -z "$a" || "$a" =~ ^[Yy] ]]; then echo; eval "$full" && { echo; ok "Done. Run ${C}cliscrpy${N} again."; }; exit $?; fi
     fi
   else warn "Couldn't detect your package manager. Install scrcpy and adb manually."
        echo "    scrcpy: ${C}https://github.com/Genymobile/scrcpy${N}"; fi
@@ -75,7 +103,7 @@ need_devices(){ devs=$(connected); [ -n "$devs" ] && return 0
   if adb devices 2>/dev/null | awk 'NR>1 && $2=="unauthorized"{f=1} END{exit !f}'; then
     err "Phone connected but not authorized — accept the USB debugging prompt on the phone"
   else err "${1:-No phone connected}"; fi
-  [ -n "$2" ] && command -v notify-send >/dev/null && notify-send "cliscrpy" "No usable phone connected"
+  [ -n "$2" ] && notify "No usable phone connected"
   exit 1; }
 
 open_one(){
@@ -85,11 +113,11 @@ open_one(){
   [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
   [ "$AUDIO" != "on" ] && args+=(--no-audio)
   [ "$(reg_field "$s" 3)" != "off" ] && args+=(--stay-awake)
-  setsid scrcpy "${args[@]}" "${EXTRA[@]}" >"$log" 2>&1 </dev/null &
+  detach scrcpy "${args[@]}" "${EXTRA[@]}" >"$log" 2>&1 </dev/null &
   ok "$n launched"
   ( sleep 4; if ! is_open "$n" && grep -q "stay_on_while_plugged_in\|WRITE_SECURE_SETTINGS" "$log"; then
       set_awake "$s" off >/dev/null; open_one "$s" >/dev/null
-      command -v notify-send >/dev/null && notify-send "cliscrpy" "$n: stay-awake not allowed, disabled automatically"; fi ) &
+      notify "$n: stay-awake not allowed, disabled automatically"; fi ) &
 }
 # Close a mirror and wait until it is really gone; force-kill a hung scrcpy after 3s
 close_one(){ local pat i; pat="window-title Phone-$(re_esc "$1")( |$)"
@@ -104,7 +132,7 @@ cmd_open(){ local devs f=0; need_devices "No phone connected" notify
   for s in $devs; do matches "$(name_of "$s")" "$1" && { open_one "$s"; f=1; }; done
   [ $f -eq 0 ] && err "No connected phone matches '$1'"; return 0; }
 cmd_close(){ local f=0
-  for n in $(pgrep -af "window-title Phone-" | grep -o "window-title Phone-[^ ]*" | sed 's/^window-title Phone-//' | sort -u); do
+  for n in $(open_mirrors); do
     matches "$n" "$1" && { close_one "$n"; f=1; }; done
   [ $f -eq 0 ] && info "Nothing to close"; return 0; }
 cmd_status(){
@@ -130,14 +158,15 @@ cmd_wifi(){ local devs f=0; need_devices "Connect the phone by USB first"
     else err "$n: couldn't connect wirelessly ($ip)"; fi
   done; [ $f -eq 0 ] && err "No connected phone matches '$1'"; return 0; }
 cmd_record(){ local devs f=0; need_devices
-  local dir="${XDG_VIDEOS_DIR:-$HOME/Videos}/cliscrpy"; mkdir -p "$dir"
+  local vids="$HOME/Videos"; [ $IS_MAC -eq 1 ] && vids="$HOME/Movies"
+  local dir="${XDG_VIDEOS_DIR:-$vids}/cliscrpy"; mkdir -p "$dir"
   for s in $devs; do matches "$(name_of "$s")" "$1" || continue
     local n file; n=$(name_of "$s"); f=1
     is_open "$n" && { warn "$n is already open — run ${C}cliscrpy close $n${N} first"; continue; }
     file="$dir/$n-$(date +%Y%m%d-%H%M%S).mp4"
     local args=(-s "$s" --no-audio --video-bit-rate="$BITRATE" --record "$file" --window-title "Phone-$n")
     [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
-    setsid scrcpy "${args[@]}" >"$LOG_DIR/$n.log" 2>&1 </dev/null &
+    detach scrcpy "${args[@]}" >"$LOG_DIR/$n.log" 2>&1 </dev/null &
     ok "Recording $n → $file"
   done; [ $f -eq 0 ] && { err "No connected phone matches '$1'"; return; }
   info "Close the window to stop recording"; }
@@ -207,7 +236,7 @@ cmd_help(){ case "$1" in
   restart) page restart "Close and reopen mirrors. Use it when a window freezes." "cliscrpy restart [name]" "cliscrpy restart pixel7" ;;
   status|ls|list) page status "Show every phone adb sees: state, stay-awake, mirror status." "cliscrpy status" "cliscrpy status" --notes "${Y}unauthorized${N}: accept the USB prompt on the phone." ;;
   wifi) page wifi "Switch a USB-connected phone to wireless adb, so you can unplug the cable and keep mirroring over Wi-Fi." "cliscrpy wifi [name]" "cliscrpy wifi" "cliscrpy wifi pixel7" --notes "Phone and PC must be on the same Wi-Fi." "After it says 'wireless', unplug and run 'cliscrpy open'." ;;
-  record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." ;;
+  record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy (~/Movies on macOS) while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." ;;
   logs|log) page logs "Print the last 40 lines of a phone's scrcpy log." "cliscrpy logs <name>" "cliscrpy logs pixel6" ;;
   scan) page scan "Register connected phones by their model name." "cliscrpy scan" "cliscrpy scan" ;;
   add) page add "Register a phone with a custom name. Serial comes from 'cliscrpy status'." "cliscrpy add <serial> <name>" "cliscrpy add 69d2ec0c OnePlus8T" ;;
@@ -219,7 +248,7 @@ cmd_help(){ case "$1" in
   *) echo; echo "   Unknown command '$1'. Run ${C}cliscrpy help${N}"; echo ;;
   esac; }
 
-case "${1:-}" in help|-h|--help) cmd_help "$2"; exit 0;; -v|--version) echo "cliscrpy v$VERSION by @nerdcuba"; exit 0;; config) ${EDITOR:-nano} "$SETTINGS"; exit 0;; esac
+case "${1:-}" in help|-h|--help) cmd_help "$2"; exit 0;; -v|--version) echo "cliscrpy v$VERSION by @nerdcuba"; exit 0;; config) ${VISUAL:-${EDITOR:-nano}} "$SETTINGS"; exit 0;; esac
 check_deps
 case "${1:-open}" in
   open) cmd_open "$2";; close|stop) cmd_close "$2";; restart) cmd_close "$2"; cmd_open "$2";;

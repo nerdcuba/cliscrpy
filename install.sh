@@ -4,7 +4,7 @@ set -e
 BIN="$HOME/.local/bin"; APP="$HOME/.local/share/applications"
 ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
 URL="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main/cliscrpy"
-mkdir -p "$BIN" "$APP" "$ICONS"
+mkdir -p "$BIN"
 
 # Use the local copy only when running from a checkout of this repo.
 # With `curl ... | bash`, $0 is "bash", so never trust whatever "cliscrpy" sits in the current dir.
@@ -17,7 +17,17 @@ else
 fi
 chmod +x "$BIN/cliscrpy"
 
+# macOS has no .desktop launchers: stop here
+if [ "$(uname -s)" = Darwin ]; then
+  echo "✔ cliscrpy installed to $BIN/cliscrpy"
+  case ":$PATH:" in *":$BIN:"*) ;; *) echo "! Add to PATH:  export PATH=\"$BIN:\$PATH\"";; esac
+  bash -c '[ "${BASH_VERSINFO[0]}" -ge 5 ]' 2>/dev/null || [ -x /opt/homebrew/bin/bash ] || [ -x /usr/local/bin/bash ] || \
+    echo "! cliscrpy needs a newer bash:  brew install bash"
+  echo "  Run: cliscrpy help"; exit 0
+fi
+
 # Ship our own icon so the launcher never depends on the icon theme
+mkdir -p "$APP" "$ICONS"
 cat > "$ICONS/cliscrpy.svg" <<'SVG'
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect x="16" y="4" width="32" height="56" rx="6" fill="#2b2b33"/>
