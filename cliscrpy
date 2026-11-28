@@ -91,7 +91,14 @@ open_one(){
       set_awake "$s" off >/dev/null; open_one "$s" >/dev/null
       command -v notify-send >/dev/null && notify-send "cliscrpy" "$n: stay-awake not allowed, disabled automatically"; fi ) &
 }
-close_one(){ is_open "$1" && { pkill -f "window-title Phone-$(re_esc "$1")( |$)"; ok "$1 closed"; } || info "$1 is not running"; }
+# Close a mirror and wait until it is really gone; force-kill a hung scrcpy after 3s
+close_one(){ local pat i; pat="window-title Phone-$(re_esc "$1")( |$)"
+  is_open "$1" || { info "$1 is not running"; return 0; }
+  pkill -TERM -f "$pat"
+  for i in $(seq 30); do is_open "$1" || { ok "$1 closed"; return 0; }; sleep 0.1; done
+  pkill -KILL -f "$pat"
+  for i in $(seq 20); do is_open "$1" || { warn "$1 was not responding — force-closed"; return 0; }; sleep 0.1; done
+  err "$1 could not be closed"; return 1; }
 
 cmd_open(){ local devs f=0; need_devices "No phone connected" notify
   for s in $devs; do matches "$(name_of "$s")" "$1" && { open_one "$s"; f=1; }; done
@@ -215,7 +222,7 @@ cmd_help(){ case "$1" in
 case "${1:-}" in help|-h|--help) cmd_help "$2"; exit 0;; -v|--version) echo "cliscrpy v$VERSION by @nerdcuba"; exit 0;; config) ${EDITOR:-nano} "$SETTINGS"; exit 0;; esac
 check_deps
 case "${1:-open}" in
-  open) cmd_open "$2";; close|stop) cmd_close "$2";; restart) cmd_close "$2"; sleep 1; cmd_open "$2";;
+  open) cmd_open "$2";; close|stop) cmd_close "$2";; restart) cmd_close "$2"; cmd_open "$2";;
   status|ls|list) cmd_status;; wifi) cmd_wifi "$2";; record|rec) cmd_record "$2";; logs|log) cmd_logs "$2";;
   scan) cmd_scan;; add) cmd_add "$2" "$3";; rename|mv) cmd_rename "$2" "$3";; remove|rm) cmd_remove "$2";;
   awake) cmd_awake "$2" "$3";; devices) cmd_devices;;
