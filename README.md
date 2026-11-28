@@ -7,6 +7,10 @@
 ![platform](https://img.shields.io/badge/platform-Linux-333?logo=linux&logoColor=white)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
+<p align="center">
+  <img src="docs/help.png" alt="cliscrpy help screen" width="720">
+</p>
+
 ## Why
 
 scrcpy is great, but juggling several phones means remembering serials, retyping flags
