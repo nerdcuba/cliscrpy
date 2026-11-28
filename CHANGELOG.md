@@ -1,0 +1,42 @@
+# Changelog
+
+## 3.0 — 2026-11-28
+
+### Fleet control
+- `install <apk> [name]` — install an app on every phone in parallel.
+- `shot [name]` — screenshot every phone to `~/Pictures/cliscrpy`.
+- `url <url> [name]` — open a link or deep link on every phone.
+- `clear <package> [name]` — clear an app's data everywhere.
+- `run "<cmd>" [name]` — run an adb shell command everywhere.
+
+### Wireless
+- Phones are identified by their hardware serial, so a phone shows up once whether it's on USB, Wi-Fi or both (USB is preferred for mirroring).
+- `pair <ip:port> <code>` — pair over Wi-Fi without a cable (Android 11+).
+- `reconnect` — reconnect known phones over Wi-Fi via mDNS or their last known IP.
+- `status` shows the link (`usb`, `wifi`, `usb+wifi`).
+
+### Tools
+- `doctor` — checks bash, scrcpy, adb, phones, open mirrors and recent log errors.
+- `update` and `uninstall [--purge]`.
+- Shell completions for bash, zsh and fish (`completion <shell>`), set up by the installer.
+- AUR `PKGBUILD` and Homebrew formula in `packaging/`.
+
+### Under the hood
+- Mirrors are tracked by PID and matched by exact window title, no regex.
+- The registry gains a 4th column (last Wi-Fi IP). v2 registries are migrated automatically.
+- Fixed: `adb shell` swallowed the device list, so only the first phone was seen.
+- Phones that report a bogus serial (`unknown`) are never merged.
+- shellcheck runs in CI.
+
+## 2.4 — 2026-11-28
+- macOS support (Homebrew bash, `nohup` fallback, Notification Center).
+- Test suite with fake `adb`/`scrcpy`; CI on Linux and macOS.
+
+## 2.3 — 2026-11-28
+- `close` waits for scrcpy to exit and force-closes a hung mirror after 3s; `restart` really reopens frozen windows.
+
+## 2.2 — 2026-11-28
+- `awake` no longer writes bogus registry entries; `wifi` keeps names; serials handled without regex.
+- `record` honors `BITRATE`/`MAX_SIZE` and refuses duplicate windows.
+- Logs moved to `~/.local/state/cliscrpy`; `EXTRA_ARGS` supports quotes.
+- Clearer errors; safer installer; README and LICENSE.
