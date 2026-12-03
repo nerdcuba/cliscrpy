@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cliscrpy — mirror and control every Android phone from one command</title>
+<meta name="description" content="A bash CLI on top of scrcpy: name your phones, mirror them all at once, and install apps, take screenshots, open deep links or run commands on the whole fleet.">
+<meta property="og:title" content="cliscrpy">
+<meta property="og:description" content="Mirror and control a whole fleet of Android phones from your Linux or macOS desktop, with one command.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://nerdcuba.github.io/cliscrpy/">
+<meta name="theme-color" content="#1f1418">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wdth,wght@75..112.5,300..700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1f1418;        /* plum ink, page */
+  --ink-2:#291b21;      /* raised surfaces */
+  --ink-3:#36252c;      /* lines, inactive borders */
+  --peach:#f6b58e;      /* wordmark, commands */
+  --rose:#e59ac2;       /* active window border */
+  --mauve:#b9a5ad;      /* secondary text */
+  --cream:#f3e5db;      /* primary text */
+  --ok:#9fd4a3;
+  --mono:"Martian Mono",ui-monospace,monospace;
+  --sans:"Instrument Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+body{margin:0;background:var(--ink);color:var(--cream);font:400 1.0625rem/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+a{color:var(--peach);text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{color:var(--cream)}
+:focus-visible{outline:2px solid var(--rose);outline-offset:3px;border-radius:3px}
+code,pre,kbd{font-family:var(--mono);font-variation-settings:"wdth" 87.5}
+.wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+
+/* ---------- bar (a waybar, doubling as site nav) ---------- */
+.bar{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--ink) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--ink-3)}
+.bar .wrap{display:flex;align-items:center;gap:20px;height:44px;font:500 .78rem/1 var(--mono);font-variation-settings:"wdth" 87.5}
+.ws{display:flex;gap:4px}
+.ws a{display:grid;place-items:center;width:24px;height:22px;border-radius:4px;color:var(--mauve);text-decoration:none}
+.ws a[aria-current]{background:var(--rose);color:var(--ink)}
+.ws a:hover{color:var(--cream)}
+.bar .title{color:var(--mauve);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar .right{margin-left:auto;display:flex;gap:18px}
+.bar .right a{color:var(--cream);text-decoration:none}
+.bar .right a:hover{color:var(--peach)}
+
+/* ---------- hero ---------- */
+.hero{padding-top:56px;padding-bottom:24px}
+.wordmark{margin:0 0 28px;color:var(--peach);font:400 clamp(5px,1.05vw,11px)/1.05 var(--mono);font-variation-settings:"wdth" 75;white-space:pre;letter-spacing:0}
+.hero-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:start}
+h1{font:600 clamp(2.2rem,4.4vw,3.6rem)/1.04 var(--sans);letter-spacing:-.025em;margin:0 0 20px;max-width:12ch}
+.lede{color:var(--mauve);font-size:1.15rem;max-width:40ch;margin:0 0 28px}
+.lede strong{color:var(--cream);font-weight:500}
+
+.cmdline{display:flex;align-items:stretch;border:1px solid var(--ink-3);border-radius:8px;background:var(--ink-2);max-width:520px}
+.cmdline code{flex:1;padding:14px 16px;font-size:.78rem;line-height:1.5;overflow-x:auto;white-space:nowrap;color:var(--cream)}
+.cmdline code::before{content:"$ ";color:var(--rose)}
+.copy{border:0;border-left:1px solid var(--ink-3);background:none;color:var(--peach);font:500 .78rem var(--sans);padding:0 16px;cursor:pointer;border-radius:0 8px 8px 0}
+.copy:hover{background:var(--ink-3)}
+.hero .meta{margin:14px 0 0;color:var(--mauve);font-size:.9rem}
+
+/* ---------- the tiled desktop ---------- */
+.desk{position:relative;display:grid;grid-template-columns:minmax(0,1.45fr) repeat(3,minmax(0,1fr));gap:8px;padding:8px;border-radius:12px;background:#170f12;border:1px solid var(--ink-3);height:440px}
+.win{display:flex;flex-direction:column;border:2px solid var(--ink-3);border-radius:8px;background:var(--ink-2);overflow:hidden;min-width:0}
+.win.active{border-color:var(--rose)}
+.win .tb{font:500 .66rem/1 var(--mono);font-variation-settings:"wdth" 80;color:var(--mauve);padding:7px 9px;border-bottom:1px solid var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.win.active .tb{color:var(--cream)}
+.term .body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-end;padding:10px 11px;font:400 .66rem/1.7 var(--mono);font-variation-settings:"wdth" 75;color:var(--cream);overflow:hidden;white-space:pre}
+.term .p{color:var(--rose)}
+.term .ok{color:var(--ok)}
+.term .dim{color:var(--mauve)}
+.term .hd{color:var(--peach)}
+.caret{display:inline-block;width:.55em;height:1.05em;vertical-align:-2px;background:var(--peach);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+
+.phone{opacity:0;transform:scale(.97);transition:opacity .35s ease,transform .35s ease}
+.phone.on{opacity:1;transform:none}
+.phone .stage{flex:1;display:grid;place-items:center;padding:12px 8px;background:#140c0f}
+.screen{position:relative;width:min(100%,150px);aspect-ratio:9/19.5;border-radius:14px;background:var(--hue);overflow:hidden;box-shadow:0 0 0 3px #0c0709}
+.screen .sb{display:flex;justify-content:space-between;padding:6px 9px 0;font:600 6.5px/1 var(--mono);color:rgba(0,0,0,.55)}
+.home{display:grid;grid-template-columns:repeat(4,1fr);gap:9% 12%;padding:22% 12% 0}
+.home i{aspect-ratio:1;border-radius:28%;background:rgba(255,255,255,.55)}
+.home i.app{background:var(--peach);box-shadow:inset 0 0 0 2px var(--ink);transform:scale(0);transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
+.screen.installed .home i.app{transform:none}
+.dock{position:absolute;left:12%;right:12%;bottom:6%;display:flex;justify-content:space-between}
+.dock i{width:16%;aspect-ratio:1;border-radius:28%;background:rgba(0,0,0,.22)}
+.profiles{position:absolute;inset:0;background:var(--cream);padding:24% 10% 0;transform:translateY(100%);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+.screen.deeplink .profiles{transform:none}
+.profiles .av{width:34%;aspect-ratio:1;border-radius:50%;background:var(--peach);margin:0 auto 14%}
+.profiles b{display:block;height:6px;border-radius:3px;background:#d9c5ba;margin:0 0 9%}
+.profiles b:nth-child(2){width:70%;margin-inline:auto;background:var(--ink)}
+.profiles b:nth-child(3){width:50%;margin-inline:auto}
+.profiles b:nth-child(n+4){height:18px;border-radius:5px}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.screen.snap .flash{animation:snap .5s ease-out}
+@keyframes snap{0%{opacity:.95}100%{opacity:0}}
+
+.try{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 0}
+.try span{color:var(--mauve);font-size:.9rem;margin-right:4px}
+.try button{font:500 .72rem/1 var(--mono);font-variation-settings:"wdth" 87.5;color:var(--peach);background:var(--ink-2);border:1px solid var(--ink-3);border-radius:6px;padding:9px 11px;cursor:pointer}
+.try button:hover{border-color:var(--peach)}
+.try button[aria-pressed=true]{background:var(--peach);color:var(--ink);border-color:var(--peach)}
+.try button:disabled{opacity:.5;cursor:default}
+
+/* ---------- sections ---------- */
+section{padding:88px 0 0}
+h2{font:600 clamp(1.6rem,2.6vw,2.1rem)/1.15 var(--sans);letter-spacing:-.015em;margin:0 0 12px}
+.intro{color:var(--mauve);max-width:60ch;margin:0 0 36px}
+
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;border-top:1px solid var(--ink-3);padding-top:32px}
+.why h3{font:600 1.05rem/1.3 var(--sans);margin:0 0 8px}
+.why p{margin:0;color:var(--mauve);font-size:.98rem}
+.why code{color:var(--peach);font-size:.85em}
+
+/* commands */
+.groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:48px 56px}
+.group h3{font:600 1.05rem/1 var(--sans);margin:0 0 4px;padding-bottom:12px;border-bottom:1px solid var(--ink-3)}
+.group dl{margin:0}
+.group .row{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:16px;padding:11px 0;border-bottom:1px solid var(--ink-3)}
+.group dt{font:500 .78rem/1.5 var(--mono);font-variation-settings:"wdth" 87.5;color:var(--peach)}
+.group dt var{font-style:normal;color:var(--mauve)}
+.group dd{margin:0;color:var(--cream);font-size:.95rem;line-height:1.5}
+.group.fleet{grid-column:1/-1}
+.group.fleet dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:56px}
+
+/* install */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--ink-3);margin-bottom:0}
+.tabs button{font:500 .95rem var(--sans);color:var(--mauve);background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px 12px;cursor:pointer;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--cream);border-bottom-color:var(--rose)}
+.panel{padding:24px 0 0;max-width:760px}
+.panel[hidden]{display:none}
+pre.code{margin:0 0 16px;background:var(--ink-2);border:1px solid var(--ink-3);border-radius:8px;padding:16px 18px;font-size:.8rem;line-height:1.7;overflow-x:auto;color:var(--cream)}
+pre.code .p{color:var(--rose);user-select:none}
+pre.code .c{color:var(--mauve)}
+.panel p{color:var(--mauve);margin:0 0 16px;max-width:64ch}
+.panel p code{color:var(--cream);font-size:.85em}
+
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px}
+.two h3{font:600 1rem/1 var(--sans);margin:0 0 12px}
+
+footer{margin-top:112px;border-top:1px solid var(--ink-3);padding:28px 0 40px;color:var(--mauve);font-size:.9rem}
+footer .wrap{display:flex;flex-wrap:wrap;gap:12px 32px;justify-content:space-between}
+
+/* ---------- responsive ---------- */
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:36px}
+  h1{max-width:none}
+}
+@media (max-width:720px){
+  .desk{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:200px auto;height:auto}
+  .term{grid-column:1/-1}
+  .phone .screen{width:min(100%,120px)}
+  .phone .stage{padding:10px 6px}
+  .why,.groups,.group.fleet dl,.two{grid-template-columns:minmax(0,1fr)}
+  .why{gap:28px}
+  .group .row{grid-template-columns:minmax(0,1fr);gap:4px}
+  .bar .title{display:none}
+  section{padding-top:64px}
+}
+@media (prefers-reduced-motion:reduce){
+  .phone,.home i.app,.profiles{transition:none}
+  .caret{animation:none}
+  .screen.snap .flash{animation:none}
+}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <div class="wrap">
+    <nav class="ws" aria-label="Sections">
+      <a href="#top" aria-current="true">4</a>
+      <a href="#why">5</a>
+      <a href="#commands">6</a>
+      <a href="#install">7</a>
+    </nav>
+    <span class="title" id="bartitle">Phone-Pixel7 — cliscrpy</span>
+    <div class="right">
+      <a href="#install">Install</a>
+      <a href="https://github.com/nerdcuba/cliscrpy">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <div class="wrap hero">
+<pre class="wordmark" aria-hidden="true"> ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗
+██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝
+██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝
+██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝
+╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║
+ ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝</pre>
+
+    <div class="hero-grid">
+      <div>
+        <h1>One command opens every phone on your desk.</h1>
+        <p class="lede">cliscrpy is a small bash CLI on top of scrcpy. Give each Android phone a <strong>name</strong>, mirror them all at once, and install, screenshot or open a deep link on the <strong>whole fleet</strong> in parallel.</p>
+        <div class="cmdline">
+          <code id="installcmd">curl -fsSL https://raw.githubusercontent.com/nerdcuba/cliscrpy/main/install.sh | bash</code>
+          <button class="copy" data-copy="installcmd" type="button">Copy</button>
+        </div>
+        <p class="meta">Linux and macOS · needs scrcpy and adb · MIT licensed · <a href="#install">other ways to install</a></p>
+      </div>
+
+      <div>
+        <div class="desk" id="desk" aria-label="Demo: a tiling desktop with a terminal and three mirrored phones">
+          <div class="win term active">
+            <div class="tb">kitty — ~/work</div>
+            <div class="body" id="term" aria-live="polite"></div>
+          </div>
+          <div class="win phone" data-name="OnePlus8T"><div class="tb">Phone-OnePlus8T</div><div class="stage"><div class="screen" style="--hue:#c9b7e8"></div></div></div>
+          <div class="win phone" data-name="Pixel7"><div class="tb">Phone-Pixel7</div><div class="stage"><div class="screen" style="--hue:#a9d3c4"></div></div></div>
+          <div class="win phone" data-name="GalaxyA52"><div class="tb">Phone-GalaxyA52</div><div class="stage"><div class="screen" style="--hue:#e9c79b"></div></div></div>
+        </div>
+        <div class="try" role="group" aria-label="Run a fleet command in the demo">
+          <span>Try it:</span>
+          <button type="button" data-run="install" disabled>install app-debug.apk</button>
+          <button type="button" data-run="url" disabled>url myapp://profiles</button>
+          <button type="button" data-run="shot" disabled>shot</button>
+          <button type="button" data-run="run" disabled>run "getprop …"</button>
+          <button type="button" data-run="status" disabled>status</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section id="why">
+    <div class="wrap">
+      <h2>scrcpy, without the bookkeeping</h2>
+      <p class="intro">scrcpy is great for one phone. With five, you're copying serials, retyping flags and hunting for the right window. cliscrpy keeps track of all that for you.</p>
+      <div class="why">
+        <div>
+          <h3>Names, not serials</h3>
+          <p>Run <code>cliscrpy scan</code> once and every phone gets a name. A phone keeps it over USB, Wi-Fi or both, and only shows up once.</p>
+        </div>
+        <div>
+          <h3>Windows your WM can place</h3>
+          <p>Every mirror is titled <code>Phone-&lt;name&gt;</code>, so Hyprland, sway or i3 can put each phone in the same spot every time.</p>
+        </div>
+        <div>
+          <h3>Fleet actions in parallel</h3>
+          <p>Install an APK, clear app data, open a deep link or run an <code>adb shell</code> command on every phone at once, or only on the ones you name.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="commands">
+    <div class="wrap">
+      <h2>Every command</h2>
+      <p class="intro">Names match partially and ignore case, so <code>pixel</code> picks up every Pixel. Leave the name out to act on all phones. <code>cliscrpy help &lt;command&gt;</code> explains any of them.</p>
+
+      <div class="groups">
+        <div class="group fleet">
+          <h3>Fleet</h3>
+          <dl>
+            <div class="row"><dt>install <var>&lt;apk&gt; [name]</var></dt><dd>Install or update an app on every phone</dd></div>
+            <div class="row"><dt>uninstall-app <var>&lt;pkg&gt; [name]</var></dt><dd>Uninstall an app from every phone</dd></div>
+            <div class="row"><dt>shot <var>[name]</var></dt><dd>Screenshot every phone to <code>~/Pictures/cliscrpy</code></dd></div>
+            <div class="row"><dt>url <var>&lt;url&gt; [name]</var></dt><dd>Open a link or deep link everywhere</dd></div>
+            <div class="row"><dt>clear <var>&lt;pkg&gt; [name]</var></dt><dd>Clear an app's data for a fresh start</dd></div>
+            <div class="row"><dt>run <var>"&lt;cmd&gt;" [name]</var></dt><dd>Run an <code>adb shell</code> command and show each phone's output</dd></div>
+          </dl>
+        </div>
+
+        <div class="group">
+          <h3>Mirroring</h3>
+          <dl>
+            <div class="row"><dt>open <var>[name]</var></dt><dd>Open all phones, or the ones matching a name</dd></div>
+            <div class="row"><dt>close <var>[name]</var></dt><dd>Close mirrors; a frozen one is force-closed after 3 s</dd></div>
+            <div class="row"><dt>restart <var>[name]</var></dt><dd>Close and reopen mirrors</dd></div>
+            <div class="row"><dt>status</dt><dd>Name, serial, link, state and mirror of every phone</dd></div>
+            <div class="row"><dt>record <var>[name]</var></dt><dd>Mirror and record to an .mp4</dd></div>
+            <div class="row"><dt>logs <var>&lt;name&gt;</var></dt><dd>Last 40 lines of a phone's scrcpy log</dd></div>
+          </dl>
+        </div>
+
+        <div class="group">
+          <h3>Wireless</h3>
+          <dl>
+            <div class="row"><dt>wifi <var>[name]</var></dt><dd>Switch a USB phone to Wi-Fi, then unplug the cable</dd></div>
+            <div class="row"><dt>pair <var>&lt;ip:port&gt; &lt;code&gt;</var></dt><dd>Pair over Wi-Fi with no cable at all (Android 11+)</dd></div>
+            <div class="row"><dt>reconnect</dt><dd>Bring known phones back over Wi-Fi, by mDNS or last known IP</dd></div>
+          </dl>
+          <h3 style="margin-top:40px">Setup</h3>
+          <dl>
+            <div class="row"><dt>config</dt><dd>Bitrate, resolution, audio and extra scrcpy flags</dd></div>
+            <div class="row"><dt>doctor</dt><dd>Check dependencies, phones, mirrors and recent errors</dd></div>
+            <div class="row"><dt>update</dt><dd>Update to the latest version</dd></div>
+            <div class="row"><dt>uninstall <var>[--purge]</var></dt><dd>Remove cliscrpy, and optionally its settings</dd></div>
+          </dl>
+        </div>
+
+        <div class="group">
+          <h3>Devices</h3>
+          <dl>
+            <div class="row"><dt>scan</dt><dd>Register connected phones by model name</dd></div>
+            <div class="row"><dt>add <var>&lt;serial&gt; &lt;name&gt;</var></dt><dd>Register a phone with a name you choose</dd></div>
+            <div class="row"><dt>rename <var>&lt;name&gt; &lt;new&gt;</var></dt><dd>Rename a phone and its window title</dd></div>
+            <div class="row"><dt>remove <var>&lt;name&gt;</var></dt><dd>Unregister a phone</dd></div>
+            <div class="row"><dt>awake <var>&lt;name&gt; on|off</var></dt><dd>Keep the screen on while mirroring</dd></div>
+            <div class="row"><dt>devices</dt><dd>List registered phones</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>Install</h2>
+      <p class="intro">You need bash 4.4+, scrcpy and adb. If scrcpy or adb are missing, cliscrpy offers to install them with your package manager (pacman, apt, dnf, zypper, xbps or Homebrew).</p>
+
+      <div class="tabs" role="tablist" aria-label="Install method">
+        <button role="tab" id="t-linux" aria-controls="p-linux" aria-selected="true">Linux</button>
+        <button role="tab" id="t-mac" aria-controls="p-mac" aria-selected="false" tabindex="-1">macOS</button>
+        <button role="tab" id="t-src" aria-controls="p-src" aria-selected="false" tabindex="-1">From source</button>
+      </div>
+      <div class="panel" role="tabpanel" id="p-linux" aria-labelledby="t-linux">
+<pre class="code"><span class="p">$ </span>curl -fsSL https://raw.githubusercontent.com/nerdcuba/cliscrpy/main/install.sh | bash</pre>
+        <p>Installs <code>cliscrpy</code> to <code>~/.local/bin</code>, with shell completions for bash, zsh and fish and a desktop launcher. Make sure <code>~/.local/bin</code> is in your <code>PATH</code>.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-mac" aria-labelledby="t-mac" hidden>
+<pre class="code"><span class="p">$ </span>brew install nerdcuba/tap/cliscrpy
+<span class="p">$ </span>brew install --cask android-platform-tools</pre>
+        <p>Using the curl installer instead? Run <code>brew install bash scrcpy</code> first. macOS ships bash 3.2, and cliscrpy switches to Homebrew's bash on its own.</p>
+      </div>
+      <div class="panel" role="tabpanel" id="p-src" aria-labelledby="t-src" hidden>
+<pre class="code"><span class="p">$ </span>git clone https://github.com/nerdcuba/cliscrpy.git
+<span class="p">$ </span>cd cliscrpy &amp;&amp; ./install.sh</pre>
+        <p>Later, <code>cliscrpy update</code> gets the newest version and <code>cliscrpy uninstall</code> removes it.</p>
+      </div>
+
+      <div class="two" style="margin-top:48px">
+        <div>
+          <h3>On each phone</h3>
+          <p class="intro" style="margin:0">Turn on Developer options, then USB debugging, and accept the prompt the first time you plug the phone in. Then run <code>cliscrpy scan</code>.</p>
+        </div>
+        <div>
+          <h3>Settings</h3>
+<pre class="code"><span class="c"># cliscrpy config  →  ~/.config/cliscrpy/settings.conf</span>
+BITRATE=8M        <span class="c"># 4M, 8M, 16M…</span>
+MAX_SIZE=0        <span class="c"># 0 = native, or e.g. 1080</span>
+AUDIO=off         <span class="c"># forward phone audio</span>
+EXTRA_ARGS=""     <span class="c"># any extra scrcpy flags</span></pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="wm">
+    <div class="wrap">
+      <h2>Tiling window managers</h2>
+      <p class="intro">Send every phone to one workspace, or give each phone a spot of its own.</p>
+      <div class="two">
+        <div>
+          <h3>Hyprland</h3>
+<pre class="code"><span class="c"># hyprland.conf</span>
+windowrule = workspace 4 silent, title:^(Phone-.*)$</pre>
+        </div>
+        <div>
+          <h3>sway / i3</h3>
+<pre class="code">for_window [title="^Phone-"] move container to workspace 4
+for_window [title="^Phone-Pixel7$"] move container to workspace 5</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>MIT © 2026 <a href="https://github.com/nerdcuba">@nerdcuba</a> · <a href="https://github.com/nerdcuba/cliscrpy/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/nerdcuba/cliscrpy/issues">Report an issue</a></span>
+    <span>Built on <a href="https://github.com/Genymobile/scrcpy">scrcpy</a> by Genymobile. Not affiliated with Genymobile.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const term = document.getElementById('term');
+  const phones = [...document.querySelectorAll('.phone')];
+  const screens = phones.map(p => p.querySelector('.screen'));
+  const names = phones.map(p => p.dataset.name);
+  const buttons = [...document.querySelectorAll('[data-run]')];
+  const sleep = ms => reduce ? Promise.resolve() : new Promise(r => setTimeout(r, ms));
+  const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+  // phone screen content
+  screens.forEach(s => {
+    s.innerHTML = '<div class="sb"><span>12:14</span><span>●●</span></div>' +
+      '<div class="home">' + '<i></i>'.repeat(7) + '<i class="app"></i></div>' +
+      '<div class="dock"><i></i><i></i><i></i><i></i></div>' +
+      '<div class="profiles"><span class="av"></span><b></b><b></b><b></b><b></b><b></b></div>' +
+      '<div class="flash"></div>';
+  });
+
+  let caret = document.createElement('span'); caret.className = 'caret';
+  const line = html => { const d = document.createElement('div'); d.innerHTML = html; term.insertBefore(d, caret.parentNode); trim(); return d; };
+  const trim = () => { while (term.children.length > 22) term.removeChild(term.firstChild); };
+  function prompt() {
+    const d = document.createElement('div');
+    d.innerHTML = '<span class="p">❯ </span><span class="typed"></span>';
+    d.appendChild(caret); term.appendChild(d); trim(); return d.querySelector('.typed');
+  }
+  async function type(cmd) {
+    const t = prompt();
+    if (reduce) { t.textContent = cmd; }
+    else for (const ch of cmd) { t.textContent += ch; await sleep(38 + Math.random()*40); }
+    await sleep(240);
+    const cur = caret.parentNode; cur.removeChild(caret);
+    const holder = document.createElement('div'); holder.appendChild(caret); term.appendChild(holder);
+    holder.style.display = 'none';
+  }
+  const ok = s => '  <span class="ok">✔</span> ' + esc(s);
+  function done() { caret.parentNode.remove(); }
+
+  async function boot() {
+    await sleep(500);
+    await type('cliscrpy');
+    for (let i = 0; i < phones.length; i++) {
+      await sleep(320);
+      line(ok(names[i] + ' launched'));
+      phones[i].classList.add('on');
+    }
+    done(); prompt();
+    buttons.forEach(b => b.disabled = false);
+  }
+
+  const scripts = {
+    async install() {
+      line('  <span class="dim">•</span> Installing app-debug.apk on 3 phone(s)…');
+      await sleep(700);
+      for (let i = 0; i < 3; i++) { await sleep(160 + i*120); screens[i].classList.add('installed'); line(ok(names[i] + ': installed')); }
+    },
+    async url() {
+      for (let i = 0; i < 3; i++) { screens[i].classList.add('deeplink'); }
+      await sleep(250);
+      for (let i = 0; i < 3; i++) { await sleep(90); line(ok(names[i] + ': opened myapp://profiles')); }
+    },
+    async shot() {
+      for (let i = 0; i < 3; i++) { screens[i].classList.remove('snap'); void screens[i].offsetWidth; screens[i].classList.add('snap'); }
+      await sleep(250);
+      for (let i = 0; i < 3; i++) { await sleep(90); line(ok(names[i] + ': screenshot saved in ~/Pictures/cliscrpy')); }
+    },
+    async run() {
+      const v = ['13', '14', '13'];
+      for (let i = 0; i < 3; i++) { await sleep(110); line('  <span class="hd">▌ ' + names[i] + '</span>'); line('    ' + v[i]); }
+    },
+    async status() {
+      line(' ');
+      line('<span class="dim">  NAME       SERIAL     LINK  STATE  MIRROR</span>');
+      const s = [['OnePlus8T','69d2ec0c'],['Pixel7','2A111FDH'],['GalaxyA52','R58N91']];
+      s.forEach(([n, ser]) => line('  ' + n.padEnd(11) + ser.padEnd(11) + 'usb   ready  <span class="ok">● running</span>'));
+    }
+  };
+  const cmds = { install:'cliscrpy install app-debug.apk', url:'cliscrpy url myapp://profiles', shot:'cliscrpy shot', run:'cliscrpy run "getprop ro.build.version.release"', status:'cliscrpy status' };
+
+  let busy = false;
+  buttons.forEach(b => b.addEventListener('click', async () => {
+    if (busy) return; busy = true;
+    buttons.forEach(x => { x.disabled = true; x.setAttribute('aria-pressed', x === b); });
+    const k = b.dataset.run;
+    if (k === 'url') screens.forEach(s => s.classList.remove('deeplink'));
+    if (k === 'install') screens.forEach(s => { s.classList.remove('installed','deeplink'); });
+    term.lastChild.remove(); // drop idle prompt
+    await type(cmds[k]);
+    await scripts[k]();
+    done(); prompt();
+    buttons.forEach(x => { x.disabled = false; x.setAttribute('aria-pressed', 'false'); });
+    busy = false;
+  }));
+
+  if ('IntersectionObserver' in window) {
+    let started = false;
+    new IntersectionObserver((e, o) => { if (e[0].isIntersecting && !started) { started = true; o.disconnect(); boot(); } }, {threshold:.3}).observe(document.getElementById('desk'));
+  } else boot();
+
+  // copy
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(document.getElementById(b.dataset.copy).textContent); b.textContent = 'Copied'; }
+    catch { b.textContent = 'Select and copy'; }
+    setTimeout(() => b.textContent = 'Copy', 1800);
+  }));
+
+  // tabs
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function select(t) {
+    tabs.forEach(x => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; });
+    t.focus();
+  }
+  tabs.forEach((t, i) => {
+    t.addEventListener('click', () => select(t));
+    t.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight') select(tabs[(i+1) % tabs.length]);
+      if (e.key === 'ArrowLeft') select(tabs[(i-1+tabs.length) % tabs.length]);
+    });
+  });
+  if (/Mac/.test(navigator.platform)) select(tabs[1]), document.activeElement.blur();
+
+  // workspace indicator follows scroll
+  const ws = [...document.querySelectorAll('.ws a')];
+  const map = { top:0, why:1, commands:2, install:3, wm:3 };
+  const titles = ['Phone-Pixel7 — cliscrpy', 'Why — cliscrpy', 'Commands — cliscrpy', 'Install — cliscrpy'];
+  const bt = document.getElementById('bartitle');
+  const io = new IntersectionObserver(es => es.forEach(e => {
+    if (!e.isIntersecting) return;
+    const i = map[e.target.id];
+    ws.forEach((a, j) => j === i ? a.setAttribute('aria-current','true') : a.removeAttribute('aria-current'));
+    bt.textContent = titles[i];
+  }), {rootMargin:'-45% 0px -50% 0px'});
+  ['top','why','commands','install','wm'].forEach(id => io.observe(document.getElementById(id)));
+})();
+</script>
+</body>
+</html>
