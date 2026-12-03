@@ -8,6 +8,8 @@
 [![test](https://github.com/nerdcuba/cliscrpy/actions/workflows/test.yml/badge.svg)](https://github.com/nerdcuba/cliscrpy/actions/workflows/test.yml)
 ![license](https://img.shields.io/badge/license-MIT-blue)
 
+**Website:** [nerdcuba.github.io/cliscrpy](https://nerdcuba.github.io/cliscrpy/)
+
 <p align="center">
   <img src="docs/help.png" alt="cliscrpy help screen" width="720">
 </p>
