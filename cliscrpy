@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="3.1"
+VERSION="3.1.1"
 REPO_RAW="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main"
 
 # Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
@@ -34,6 +34,17 @@ scan add rename remove awake devices config doctor update uninstall completion h
 
 # ---------------------------------------------------------------- setup
 
+# Without a size, scrcpy on some Linux setups (e.g. COSMIC with several monitors) opens a
+# window wider than the phone, with black bars at the sides. Giving only the height makes
+# scrcpy compute the width from the phone's aspect ratio, so the window fits it exactly.
+default_window_height() { if [ $IS_MAC -eq 1 ]; then echo 0; else echo 900; fi; }
+
+window_args() {   # window_args: append the window size flag to args, unless EXTRA_ARGS sets one
+  [[ "$WINDOW_HEIGHT" =~ ^[1-9][0-9]*$ ]] || return 0
+  [[ " ${EXTRA[*]} " =~ \ --window-(width|height)[=\ ] ]] && return 0
+  args+=(--window-height="$WINDOW_HEIGHT")
+}
+
 init_config() {
   mkdir -p "$CONF_DIR" "$STATE_DIR"
   touch "$DEVICES"
@@ -45,8 +56,9 @@ MAX_SIZE=0        # max resolution (0 = native, e.g. 1080)
 AUDIO=off         # forward phone audio to the PC (on/off)
 EXTRA_ARGS=""     # any extra scrcpy flags, quotes allowed (e.g. --turn-screen-off)
 S
+    echo "WINDOW_HEIGHT=$(default_window_height)  # window height in px, width follows the phone (0 = scrcpy decides)" >> "$SETTINGS"
   fi
-  BITRATE=8M; MAX_SIZE=0; AUDIO=off; EXTRA_ARGS=""
+  BITRATE=8M; MAX_SIZE=0; AUDIO=off; EXTRA_ARGS=""; WINDOW_HEIGHT=$(default_window_height)
   # shellcheck source=/dev/null
   source "$SETTINGS"
   # Split EXTRA_ARGS honoring quotes (xargs does shell-like splitting, no code execution)
@@ -227,6 +239,7 @@ open_one() {
   is_open "$n" && { info "$n is already running"; return 0; }
   local args=(-s "$t" --video-bit-rate="$BITRATE" --window-title "Phone-$n")
   [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
+  window_args
   [ "$AUDIO" != "on" ] && args+=(--no-audio)
   [ "$(reg_field "$h" 3)" != "off" ] && args+=(--stay-awake)
   launch "$n" "${args[@]}" "${EXTRA[@]}"
@@ -344,6 +357,7 @@ cmd_record() {
     file="$dir/$n-$(date +%Y%m%d-%H%M%S).mp4"
     local args=(-s "$t" --no-audio --video-bit-rate="$BITRATE" --record "$file" --window-title "Phone-$n")
     [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
+    window_args
     launch "$n" "${args[@]}"
     ok "Recording $n → $file"
   done
@@ -678,7 +692,7 @@ cmd_help() { case "${1:-}" in
   remove|rm) page remove "Unregister a phone. It still opens by its model name." "cliscrpy remove <name>" "cliscrpy remove Pixel6" ;;
   awake) page awake "Keep the screen on while mirroring. Some phones don't allow it." "cliscrpy awake <name> on|off" "cliscrpy awake OnePlus8T off" --notes "If rejected, cliscrpy disables it automatically." ;;
   devices) page devices "List registered phones and their settings." "cliscrpy devices" "cliscrpy devices" ;;
-  config) page config "Open the settings file in your editor." "cliscrpy config" "cliscrpy config" --notes "BITRATE, MAX_SIZE, AUDIO, EXTRA_ARGS" ;;
+  config) page config "Open the settings file in your editor." "cliscrpy config" "cliscrpy config" --notes "BITRATE, MAX_SIZE, AUDIO, EXTRA_ARGS, WINDOW_HEIGHT" ;;
   doctor) page doctor "Check bash, scrcpy and adb, connected phones, open mirrors and recent errors in the logs." "cliscrpy doctor" "cliscrpy doctor" ;;
   update) page update "Download and install the latest cliscrpy from GitHub." "cliscrpy update" "cliscrpy update" --notes "If you installed from AUR or Homebrew, update with your package manager instead." ;;
   uninstall) page uninstall "Remove cliscrpy from ~/.local. Asks before deleting your settings." "cliscrpy uninstall [--purge]" "cliscrpy uninstall" "cliscrpy uninstall --purge" ;;

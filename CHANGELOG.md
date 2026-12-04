@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.1.1 — 2026-12-04
+- Mirror windows open at the phone's exact shape, with no black bars at the sides (seen on COSMIC with several monitors). New `WINDOW_HEIGHT` setting: 900 by default on Linux, `0` lets scrcpy pick the size as before. A `--window-width`/`--window-height` in `EXTRA_ARGS` still wins.
+
 ## 3.1 — 2026-11-28
 - `uninstall-app <package> [name]`: uninstall an app from every phone in parallel. Says plainly when the app isn't installed.
 - Help: icons that every terminal font has (🔄 reconnect, 💻 run) and a wider command column.

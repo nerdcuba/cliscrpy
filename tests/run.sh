@@ -140,6 +140,7 @@ check "USB link preferred" grep -qx "\[AAA\]" "$STATE/ZzTestA.log"
 check "pid file is scrcpy's PID" bash -c "ps -p \$(cat '$STATE/ZzTestA.pid') -o args= | grep -q scrcpy"
 check "EXTRA_ARGS keeps quoted arg" grep -qx "\[1 2\]" "$STATE/ZzTestA.log"
 check "MAX_SIZE honored" grep -qx "\[--max-size=1080\]" "$STATE/ZzTestA.log"
+check "window height set (no black bars)" grep -qx "\[--window-height=900\]" "$STATE/ZzTestA.log"
 check "record refuses duplicate window" has "already open" "$(out record ZzTestA)"
 check "close" has "ZzTestA closed" "$(out close ZzTestA)"
 out record ZzTestA >/dev/null; sleep 1
@@ -148,6 +149,14 @@ check "close parses titles, not record paths" [ "$(out close ZzTestA | grep -c c
 FAKE_HANG=1 out open ZzTestA >/dev/null; sleep 1
 check "close force-kills a hung mirror" has "force-closed" "$(out close ZzTestA)"
 check "hung mirror is gone" bash -c '! pgrep -f "window-title Phone-ZzTestA( |$)" >/dev/null'
+sed -i.bak "s|^EXTRA_ARGS=.*|EXTRA_ARGS='--window-width=500'|" "$CONF"
+out open ZzTestA >/dev/null; sleep 1
+check "EXTRA_ARGS window size wins" bash -c "! grep -q 'window-height' '$STATE/ZzTestA.log'"
+out close ZzTestA >/dev/null
+sed -i.bak -e "s|^EXTRA_ARGS=.*|EXTRA_ARGS=''|" -e 's|^WINDOW_HEIGHT=.*|WINDOW_HEIGHT=0|' "$CONF"
+out open ZzTestA >/dev/null; sleep 1
+check "WINDOW_HEIGHT=0 lets scrcpy decide" bash -c "! grep -q 'window-height' '$STATE/ZzTestA.log'"
+out close ZzTestA >/dev/null
 
 echo "· multiple phones"
 reset
