@@ -144,7 +144,11 @@ BITRATE=8M        # video bitrate (e.g. 4M, 8M, 16M)
 MAX_SIZE=0        # max resolution (0 = native, e.g. 1080)
 AUDIO=off         # forward phone audio to the PC (on/off)
 EXTRA_ARGS=""     # any extra scrcpy flags, quotes allowed
+WINDOW_HEIGHT=900  # window height in px, width follows the phone (0 = scrcpy decides)
 ```
+
+`WINDOW_HEIGHT` makes the window open at exactly the phone's shape, with no black bars
+at the sides. It defaults to 900 on Linux and 0 on macOS.
 
 ## Tiling window managers
 
