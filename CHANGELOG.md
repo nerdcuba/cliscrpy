@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.1.3 — 2026-12-04
+- Help: back to the original shadow logo, which is cliscrpy's look, now in peach (#F6B58E; 256-color terminals get the closest match). The phone icon keeps the narrow `►` arrows, so its row no longer shifts.
+- Help: every command icon is a color emoji that takes two columns, checked in COSMIC Terminal. Plain symbols (close, restart, status, record, rename, awake, config, update) looked tiny or gray, some emoji (❌ ☕ 🆙) were drawn one column wide and shifted their row, and the doctor stethoscope (Unicode 12) was missing from older emoji fonts.
+- `update` installs the latest release instead of whatever is on `main`, and says when you're already up to date.
+- `update` and `uninstall` on a Homebrew or AUR install tell you the package manager command, instead of putting a second copy in `~/.local/bin`.
+- `rename` reopens an open mirror under the new name, so `close` and `restart` find it.
+- `record` keeps the sound when `AUDIO=on`.
+- `doctor` only reports errors from the last 24 hours and ignores scrcpy's own warnings (like retrying another port).
+
 ## 3.1.2 — 2026-12-04
 - Help: the logo uses solid blocks only, so it looks right in every terminal (the box-drawing shadow broke apart in COSMIC Terminal).
 - Help: the logo's phone icon and the `remove` row no longer shift sideways in terminals that draw some symbols as wide emoji.

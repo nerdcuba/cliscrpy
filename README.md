@@ -36,7 +36,8 @@ curl -fsSL https://raw.githubusercontent.com/nerdcuba/cliscrpy/main/install.sh |
 
 This installs `cliscrpy` to `~/.local/bin`, plus shell completions (bash, zsh, fish)
 and a desktop launcher on Linux. Make sure `~/.local/bin` is in your `PATH`.
-Later, `cliscrpy update` gets the newest version and `cliscrpy uninstall` removes it.
+Later, `cliscrpy update` gets the latest release and `cliscrpy uninstall` removes it.
+If you installed with Homebrew, use `brew upgrade` / `brew uninstall` instead (cliscrpy tells you).
 
 Or from a clone:
 
@@ -120,7 +121,7 @@ same time, it still shows up once.
 | --- | --- |
 | `scan` | Register connected phones by model name |
 | `add <serial> <name>` | Register a phone with a custom name |
-| `rename <name> <new>` | Rename a phone (and its window title) |
+| `rename <name> <new>` | Rename a phone (an open mirror is reopened under the new name) |
 | `remove <name>` | Unregister a phone |
 | `awake <name> on\|off` | Keep the screen on while mirroring |
 | `devices` | List registered phones |
@@ -131,7 +132,7 @@ same time, it still shows up once.
 | --- | --- |
 | `config` | Edit settings in `$EDITOR` |
 | `doctor` | Check dependencies, phones, open mirrors and recent errors |
-| `update` | Update to the latest version |
+| `update` | Update to the latest release |
 | `uninstall [--purge]` | Remove cliscrpy (`--purge` also deletes settings and logs) |
 | `completion bash\|zsh\|fish` | Print the shell completion script |
 
