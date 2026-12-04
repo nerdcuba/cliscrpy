@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.1.2 — 2026-12-04
+- Help: the logo uses solid blocks only, so it looks right in every terminal (the box-drawing shadow broke apart in COSMIC Terminal).
+- Help: the logo's phone icon and the `remove` row no longer shift sideways in terminals that draw some symbols as wide emoji.
+
 ## 3.1.1 — 2026-12-04
 - Mirror windows open at the phone's exact shape, with no black bars at the sides (seen on COSMIC with several monitors). New `WINDOW_HEIGHT` setting: 900 by default on Linux, `0` lets scrcpy pick the size as before. A `--window-width`/`--window-height` in `EXTRA_ARGS` still wins.
 
