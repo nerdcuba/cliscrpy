@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+- Help: back to the original shadow logo, which is cliscrpy's look. The phone icon keeps the narrow `►` arrows, so its row no longer shifts.
+- `update` installs the latest release instead of whatever is on `main`, and says when you're already up to date.
+- `update` and `uninstall` on a Homebrew or AUR install tell you the package manager command, instead of putting a second copy in `~/.local/bin`.
+- `rename` reopens an open mirror under the new name, so `close` and `restart` find it.
+- `record` keeps the sound when `AUDIO=on`.
+- `doctor` only reports errors from the last 24 hours and ignores scrcpy's own warnings (like retrying another port).
+
 ## 3.1.2 — 2026-12-04
 - Help: the logo uses solid blocks only, so it looks right in every terminal (the box-drawing shadow broke apart in COSMIC Terminal).
 - Help: the logo's phone icon and the `remove` row no longer shift sideways in terminals that draw some symbols as wide emoji.

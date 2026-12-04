@@ -2,7 +2,6 @@
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
 VERSION="3.1.2"
-REPO_RAW="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main"
 
 # Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
 # (Keep this block bash-3.2 compatible.)
@@ -355,9 +354,10 @@ cmd_record() {
     n=$(name_of "$t")
     is_open "$n" && { warn "$n is already open — run ${C}cliscrpy close $n${N} first"; continue; }
     file="$dir/$n-$(date +%Y%m%d-%H%M%S).mp4"
-    local args=(-s "$t" --no-audio --video-bit-rate="$BITRATE" --record "$file" --window-title "Phone-$n")
+    local args=(-s "$t" --video-bit-rate="$BITRATE" --record "$file" --window-title "Phone-$n")
     [ "$MAX_SIZE" != "0" ] && args+=(--max-size="$MAX_SIZE")
     window_args
+    [ "$AUDIO" != "on" ] && args+=(--no-audio)
     launch "$n" "${args[@]}"
     ok "Recording $n → $file"
   done
@@ -482,7 +482,16 @@ cmd_add() {
 cmd_rename() {
   local hs h; hs=$(hwids_by_name "$1")
   { [ -z "$hs" ] || ! valid_name "${2:-}"; } && { err "Usage: cliscrpy rename <name> <new>"; exit 1; }
-  for h in $hs; do reg_set "$h" "$2" "$(reg_field "$h" 3)"; done; ok "$1 → $2"
+  local old t
+  for h in $hs; do
+    old=$(reg_field "$h" 2)
+    # An open mirror is titled after the old name: reopen it so close/restart find it by the new one
+    if is_open "$old"; then
+      close_one "$old" >/dev/null; reg_set "$h" "$2" "$(reg_field "$h" 3)"
+      load_fleet; for t in "${FLEET[@]}"; do [ "${HWID[$t]}" = "$h" ] && open_one "$t" >/dev/null; done
+      info "Mirror reopened as Phone-$2"
+    else reg_set "$h" "$2" "$(reg_field "$h" 3)"; fi
+  done; ok "$1 → $2"
 }
 cmd_remove() {
   local hs h; hs=$(hwids_by_name "$1"); [ -z "$hs" ] && { err "'$1' not registered"; exit 1; }
@@ -518,34 +527,62 @@ cmd_doctor() {
   local lines; lines=$(adb devices 2>/dev/null | awk 'NR>1 && NF && $2!="device" && $2!="unauthorized"')
   [ -n "$lines" ] && warn "adb reports: $(tr '\n\t' '; ' <<<"$lines")"
   local n c=0; for n in $(open_mirrors); do c=$((c+1)); done; info "$c mirror(s) open"
-  local f; for f in "$STATE_DIR"/*.log; do
-    [ -f "$f" ] || continue
-    if grep -qiE "^ERROR|exception|could not" "$f"; then
-      warn "$(basename "$f" .log): $(grep -iE "^ERROR|exception|could not" "$f" | grep -v "window icon" | tail -1)"
-    fi
-  done
+  # Only logs from the last 24 hours: old ones belong to phones or sessions long gone
+  local f; while IFS= read -r f; do
+    # WARN lines are scrcpy recovering on its own (e.g. retrying another port): not a problem
+    local e; e=$(grep -iE "^ERROR|exception|could not" "$f" | grep -vE "^WARN|window icon" | tail -1)
+    [ -n "$e" ] && warn "$(basename "$f" .log): $e"
+  done < <(find "$STATE_DIR" -maxdepth 1 -name '*.log' -mmin -1440 2>/dev/null)
   if [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}${SWAYSOCK:-}${I3SOCK:-}" ]; then
     info "Tiling WM detected: windows are titled ${C}Phone-<name>${N} — see the README for placement rules"
   fi
   echo
 }
 
+# Where this copy came from: a package manager owns it, or it is our own install in ~/.local/bin
+installed_by() {
+  local self="$0" l; [ -L "$self" ] && l=$(readlink "$self") && self="$l"
+  case "$self" in
+    */Cellar/*|/opt/homebrew/*|/home/linuxbrew/*) echo "Homebrew|brew upgrade cliscrpy|brew uninstall cliscrpy" ;;
+    /usr/bin/*) echo "your package manager|yay -Syu cliscrpy  (or your AUR helper)|sudo pacman -R cliscrpy" ;;
+  esac
+}
+
+latest_release() {   # tag of the latest GitHub release, e.g. v3.1.3
+  curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/nerdcuba/cliscrpy/releases/latest" 2>/dev/null |
+    grep -o 'v[0-9][0-9.]*$'
+}
+
 cmd_update() {
-  local old="$VERSION"
+  local old="$VERSION" by upd tag
+  by=$(installed_by)
+  if [ -n "$by" ]; then
+    IFS='|' read -r by upd _ <<<"$by"
+    info "cliscrpy was installed with $by. Update it with:"; echo "     ${C}$upd${N}"; exit 0
+  fi
   command -v curl >/dev/null || { err "curl is needed to update"; exit 1; }
-  curl -fsSL "$REPO_RAW/install.sh" | bash || { err "Update failed"; exit 1; }
+  tag=$(latest_release) || { err "Couldn't reach GitHub to check the latest release"; exit 1; }
+  [ "$tag" = "v$old" ] && { ok "cliscrpy v$old is the latest version"; exit 0; }
+  curl -fsSL "https://raw.githubusercontent.com/nerdcuba/cliscrpy/$tag/install.sh" | CLISCRPY_REF="$tag" bash ||
+    { err "Update failed"; exit 1; }
   local new; new=$("$HOME/.local/bin/cliscrpy" --version 2>/dev/null | awk '{print $2}')
   ok "cliscrpy v$old → ${new:-?}"
 }
 
 cmd_uninstall() {
-  local purge=0; [ "${1:-}" = "--purge" ] && purge=1
-  rm -f "$HOME/.local/bin/cliscrpy" "$HOME/.local/share/applications/cliscrpy.desktop" \
-        "$HOME/.local/share/icons/hicolor/scalable/apps/cliscrpy.svg" \
-        "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/cliscrpy.fish" \
-        "$HOME/.local/share/bash-completion/completions/cliscrpy" \
-        "$HOME/.local/share/zsh/site-functions/_cliscrpy"
-  ok "cliscrpy removed from ~/.local"
+  local purge=0 by rem; [ "${1:-}" = "--purge" ] && purge=1
+  by=$(installed_by)
+  if [ -n "$by" ]; then
+    IFS='|' read -r by _ rem <<<"$by"
+    info "cliscrpy was installed with $by. Remove it with:"; echo "     ${C}$rem${N}"
+  else
+    rm -f "$HOME/.local/bin/cliscrpy" "$HOME/.local/share/applications/cliscrpy.desktop" \
+          "$HOME/.local/share/icons/hicolor/scalable/apps/cliscrpy.svg" \
+          "${XDG_CONFIG_HOME:-$HOME/.config}/fish/completions/cliscrpy.fish" \
+          "$HOME/.local/share/bash-completion/completions/cliscrpy" \
+          "$HOME/.local/share/zsh/site-functions/_cliscrpy"
+    ok "cliscrpy removed from ~/.local"
+  fi
   if [ $purge -eq 0 ] && [ -t 0 ]; then
     printf "  Also delete your settings, registered phones and logs? [y/N] "; read -r a
     [[ "$a" =~ ^[Yy] ]] && purge=1
@@ -618,12 +655,12 @@ EOF
 
 banner() { cat <<A
 ${M}
-   ┌─────────┐  ${B}${C} ██████ ██      ██ ███████  ██████ ██████  ██████  ██    ██${N}${M}
-   │ ┌─────┐ │  ${B}${C}██      ██      ██ ██      ██      ██   ██ ██   ██  ██  ██${N}${M}
-   │ │ ► ► │ │  ${B}${C}██      ██      ██ ███████ ██      ██████  ██████    ████${N}${M}
-   │ │     │ │  ${B}${C}██      ██      ██      ██ ██      ██   ██ ██         ██${N}${M}
-   │ └─────┘ │  ${B}${C} ██████ ███████ ██ ███████  ██████ ██   ██ ██         ██${N}${M}
-   └────●────┘${N}
+   ┌─────────┐  ${B}${C} ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗${N}${M}
+   │ ┌─────┐ │  ${B}${C}██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝${N}${M}
+   │ │ ► ► │ │  ${B}${C}██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝ ${N}${M}
+   │ │     │ │  ${B}${C}██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝  ${N}${M}
+   │ └─────┘ │  ${B}${C}╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║   ${N}${M}
+   └────●────┘  ${B}${C} ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝   ${N}
                 ${D}by @nerdcuba · CLI + scrcpy · Android fleet control · v$VERSION${N}
 A
 }
@@ -678,7 +715,7 @@ cmd_help() { case "${1:-}" in
   wifi) page wifi "Switch a USB-connected phone to wireless adb, so you can unplug the cable and keep mirroring over Wi-Fi." "cliscrpy wifi [name]" "cliscrpy wifi" "cliscrpy wifi pixel7" --notes "Phone and PC must be on the same Wi-Fi." "The phone keeps its name and settings; its IP is remembered for 'reconnect'." ;;
   pair) page pair "Pair a phone over Wi-Fi without a cable (Android 11+). On the phone: Developer options → Wireless debugging → Pair device with pairing code." "cliscrpy pair <ip:port> <code>" "cliscrpy pair 192.168.1.50:37123 482913" --notes "Use the IP:port shown next to the pairing code, not the main one." ;;
   reconnect) page reconnect "Reconnect registered phones over Wi-Fi, using wireless debugging discovery (mDNS) or the last known IP." "cliscrpy reconnect" "cliscrpy reconnect" "cliscrpy reconnect && cliscrpy open" ;;
-  record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy (~/Movies on macOS) while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." ;;
+  record|rec) page record "Record the phone screen to an .mp4 in ~/Videos/cliscrpy (~/Movies on macOS) while mirroring." "cliscrpy record [name]" "cliscrpy record pixel6" --notes "Close the window to stop and save the recording." "Records sound too when AUDIO=on in cliscrpy config." ;;
   logs|log) page logs "Print the last 40 lines of a phone's scrcpy log." "cliscrpy logs <name>" "cliscrpy logs pixel6" ;;
   install) page install "Install (or update) an APK on every connected phone in parallel, or only on matching ones." "cliscrpy install <file.apk> [name]" "cliscrpy install app-debug.apk" "cliscrpy install app.apk pixel" ;;
   uninstall-app) page uninstall-app "Uninstall an app from every connected phone in parallel, or only from matching ones." "cliscrpy uninstall-app <package> [name]" "cliscrpy uninstall-app com.example.app" "cliscrpy uninstall-app com.example.app pixel6" --notes "Find package names with: cliscrpy run \"pm list packages -3\"" "Not to be confused with 'cliscrpy uninstall', which removes cliscrpy itself." ;;
@@ -688,13 +725,13 @@ cmd_help() { case "${1:-}" in
   run) page run "Run an adb shell command on every phone and show each output." "cliscrpy run \"<command>\" [name]" "cliscrpy run \"getprop ro.build.version.release\"" "cliscrpy run \"input keyevent KEYCODE_HOME\"" ;;
   scan) page scan "Register connected phones by their model name." "cliscrpy scan" "cliscrpy scan" ;;
   add) page add "Register a phone with a custom name. Serial comes from 'cliscrpy status'." "cliscrpy add <serial> <name>" "cliscrpy add 69d2ec0c OnePlus8T" ;;
-  rename|mv) page rename "Rename a registered phone (and its window title)." "cliscrpy rename <name> <new>" "cliscrpy rename KB2005 OnePlus8T" ;;
+  rename|mv) page rename "Rename a registered phone (and its window title: an open mirror is reopened under the new name)." "cliscrpy rename <name> <new>" "cliscrpy rename KB2005 OnePlus8T" ;;
   remove|rm) page remove "Unregister a phone. It still opens by its model name." "cliscrpy remove <name>" "cliscrpy remove Pixel6" ;;
   awake) page awake "Keep the screen on while mirroring. Some phones don't allow it." "cliscrpy awake <name> on|off" "cliscrpy awake OnePlus8T off" --notes "If rejected, cliscrpy disables it automatically." ;;
   devices) page devices "List registered phones and their settings." "cliscrpy devices" "cliscrpy devices" ;;
   config) page config "Open the settings file in your editor." "cliscrpy config" "cliscrpy config" --notes "BITRATE, MAX_SIZE, AUDIO, EXTRA_ARGS, WINDOW_HEIGHT" ;;
   doctor) page doctor "Check bash, scrcpy and adb, connected phones, open mirrors and recent errors in the logs." "cliscrpy doctor" "cliscrpy doctor" ;;
-  update) page update "Download and install the latest cliscrpy from GitHub." "cliscrpy update" "cliscrpy update" --notes "If you installed from AUR or Homebrew, update with your package manager instead." ;;
+  update) page update "Download and install the latest cliscrpy release from GitHub." "cliscrpy update" "cliscrpy update" --notes "If you installed from AUR or Homebrew, it tells you the package manager command instead." ;;
   uninstall) page uninstall "Remove cliscrpy from ~/.local. Asks before deleting your settings." "cliscrpy uninstall [--purge]" "cliscrpy uninstall" "cliscrpy uninstall --purge" ;;
   completion) page completion "Print the shell completion script (the installer sets this up for you)." "cliscrpy completion bash|zsh|fish" "cliscrpy completion fish > ~/.config/fish/completions/cliscrpy.fish" ;;
   *) echo; echo "   Unknown command '$1'. Run ${C}cliscrpy help${N}"; echo ;;

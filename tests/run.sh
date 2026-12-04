@@ -58,6 +58,12 @@ cat > "$T/bin/scrcpy" <<'EOF'
 [ -n "${FAKE_HANG:-}" ] && trap '' TERM
 printf '[%s]\n' "$@"; sleep 30 & wait; sleep 30
 EOF
+# fake curl: only answers "which tag is the latest release" ($FAKE_TAG)
+cat > "$T/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+case "$*" in *releases/latest*) printf 'https://github.com/nerdcuba/cliscrpy/releases/tag/%s' "$FAKE_TAG"; exit ;; esac
+exit 22
+EOF
 chmod +x "$T/bin/"*
 
 pass=0; fail=0
@@ -149,6 +155,16 @@ check "close parses titles, not record paths" [ "$(out close ZzTestA | grep -c c
 FAKE_HANG=1 out open ZzTestA >/dev/null; sleep 1
 check "close force-kills a hung mirror" has "force-closed" "$(out close ZzTestA)"
 check "hung mirror is gone" bash -c '! pgrep -f "window-title Phone-ZzTestA( |$)" >/dev/null'
+sed -i.bak 's|^AUDIO=.*|AUDIO=on|' "$CONF"
+out record ZzTestA >/dev/null; sleep 1
+check "record keeps sound with AUDIO=on" bash -c "! grep -q 'no-audio' '$STATE/ZzTestA.log'"
+out close ZzTestA >/dev/null; sed -i.bak 's|^AUDIO=.*|AUDIO=off|' "$CONF"
+out scan >/dev/null; out open ZzTestA >/dev/null; sleep 1
+o=$(out rename ZzTestA ZzTestR); sleep 1
+check "rename reopens an open mirror" has "Mirror reopened as Phone-ZzTestR" "$o"
+check "renamed mirror closes by its new name" has "ZzTestR closed" "$(out close ZzTestR)"
+check "old mirror title is gone" bash -c '! pgrep -f "window-title Phone-ZzTestA( |$)" >/dev/null'
+out rename ZzTestR ZzTestA >/dev/null
 sed -i.bak "s|^EXTRA_ARGS=.*|EXTRA_ARGS='--window-width=500'|" "$CONF"
 out open ZzTestA >/dev/null; sleep 1
 check "EXTRA_ARGS window size wins" bash -c "! grep -q 'window-height' '$STATE/ZzTestA.log'"
@@ -202,6 +218,21 @@ check "run shows each phone's output" bash -c "grep -q 'out:ZzTestA:getprop x' <
 
 echo "· tools"
 check "doctor" has "phone(s) ready" "$(out doctor)"
+printf 'WARN: Could not listen on port 27183, retrying on 27184\nERROR: fresh failure\n' > "$STATE/ZzFresh.log"
+echo "WARN: Could not listen on port 27183, retrying on 27184" > "$STATE/ZzWarn.log"; echo "ERROR: old failure" > "$STATE/ZzOld.log"
+touch -t 202001010000 "$STATE/ZzOld.log"
+o=$(out doctor)
+check "doctor reports recent log errors" has "fresh failure" "$o"
+check "doctor skips old logs" hasnt "old failure" "$o"
+check "doctor ignores scrcpy's own WARN retries" hasnt "ZzWarn" "$o"
+rm -f "$STATE/ZzFresh.log" "$STATE/ZzOld.log" "$STATE/ZzWarn.log"
+v=$(sed -n 's/^VERSION="\(.*\)"$/\1/p' "$CLI")
+check "update: already latest" has "is the latest version" "$(FAKE_TAG="v$v" out update)"
+mkdir -p "$T/Cellar/cliscrpy/bin"; cp "$CLI" "$T/Cellar/cliscrpy/bin/cliscrpy"
+check "update: Homebrew copy → brew upgrade" has "brew upgrade cliscrpy" "$("$T/Cellar/cliscrpy/bin/cliscrpy" update 2>&1)"
+mkdir -p "$HOME/.local/bin"; echo keep > "$HOME/.local/bin/cliscrpy"
+check "uninstall: Homebrew copy → brew uninstall" has "brew uninstall cliscrpy" "$("$T/Cellar/cliscrpy/bin/cliscrpy" uninstall </dev/null 2>&1)"
+check "uninstall: Homebrew copy leaves ~/.local alone" grep -qx keep "$HOME/.local/bin/cliscrpy"
 for sh in bash zsh fish; do
   check "completion $sh" has "cliscrpy __names" "$(out completion $sh)"
 done

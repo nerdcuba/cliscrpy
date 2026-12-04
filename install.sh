@@ -3,7 +3,7 @@
 set -e
 BIN="$HOME/.local/bin"; APP="$HOME/.local/share/applications"
 ICONS="$HOME/.local/share/icons/hicolor/scalable/apps"
-URL="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main/cliscrpy"
+URL="https://raw.githubusercontent.com/nerdcuba/cliscrpy/${CLISCRPY_REF:-main}/cliscrpy"   # update passes the release tag
 mkdir -p "$BIN"
 
 # Use the local copy only when running from a checkout of this repo.
