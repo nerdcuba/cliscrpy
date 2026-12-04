@@ -132,7 +132,7 @@ check "pair: success" has "Paired with" "$(out pair 192.168.1.50:37000 123456)"
 echo "· mirrors"
 reset
 setdevs "AAA device ZzTestA HWA 192.168.1.50" "192.168.1.50:5555 device ZzTestA HWA 192.168.1.50"
-sed -i.bak -e 's|^MAX_SIZE=.*|MAX_SIZE=1080|' -e "s|^EXTRA_ARGS=.*|EXTRA_ARGS='--turn-screen-off --window-x \"1 2\"'|" "$CONF"
+sed -i.bak -e 's|^MAX_SIZE=.*|MAX_SIZE=1080|' -e 's|^WINDOW_HEIGHT=.*|WINDOW_HEIGHT=900|' -e "s|^EXTRA_ARGS=.*|EXTRA_ARGS='--turn-screen-off --window-x \"1 2\"'|" "$CONF"
 o=$(out open); rc=$?; sleep 1
 check "open → exit 0" [ $rc -eq 0 ]
 check "usb + wifi opens one window" [ "$(grep -c launched <<<"$o")" -eq 1 ]
