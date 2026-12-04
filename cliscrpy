@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="3.1.1"
+VERSION="3.1.2"
 REPO_RAW="https://raw.githubusercontent.com/nerdcuba/cliscrpy/main"
 
 # Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
@@ -618,12 +618,12 @@ EOF
 
 banner() { cat <<A
 ${M}
-   ┌─────────┐  ${B}${C} ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗${N}${M}
-   │ ┌─────┐ │  ${B}${C}██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝${N}${M}
-   │ │ ▶ ▶ │ │  ${B}${C}██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝ ${N}${M}
-   │ │     │ │  ${B}${C}██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝  ${N}${M}
-   │ └─────┘ │  ${B}${C}╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║   ${N}${M}
-   └────●────┘  ${B}${C} ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝   ${N}
+   ┌─────────┐  ${B}${C} ██████ ██      ██ ███████  ██████ ██████  ██████  ██    ██${N}${M}
+   │ ┌─────┐ │  ${B}${C}██      ██      ██ ██      ██      ██   ██ ██   ██  ██  ██${N}${M}
+   │ │ ► ► │ │  ${B}${C}██      ██      ██ ███████ ██      ██████  ██████    ████${N}${M}
+   │ │     │ │  ${B}${C}██      ██      ██      ██ ██      ██   ██ ██         ██${N}${M}
+   │ └─────┘ │  ${B}${C} ██████ ███████ ██ ███████  ██████ ██   ██ ██         ██${N}${M}
+   └────●────┘${N}
                 ${D}by @nerdcuba · CLI + scrcpy · Android fleet control · v$VERSION${N}
 A
 }
@@ -662,7 +662,7 @@ cmd_help() { case "${1:-}" in
     row "🔍" scan      ""                "Auto-register connected phones"
     row "➕" add       "<serial> <name>" "Register a phone with a custom name"
     row "✎ " rename    "<name> <new>"    "Rename a phone"
-    row "🗑 " remove    "<name>"          "Unregister a phone"
+    row "➖" remove    "<name>"          "Unregister a phone"
     row "☀ " awake     "<name> on|off"   "Keep screen on while mirroring"
     row "📋" devices   ""                "List registered phones"
     echo; echo "   ${B}SETUP${N}"
