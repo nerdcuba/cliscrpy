@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased
-- Help: back to the original shadow logo, which is cliscrpy's look. The phone icon keeps the narrow `►` arrows, so its row no longer shifts.
+- Help: back to the original shadow logo, which is cliscrpy's look, now in peach (#F6B58E; 256-color terminals get the closest match). The phone icon keeps the narrow `►` arrows, so its row no longer shifts.
 - `update` installs the latest release instead of whatever is on `main`, and says when you're already up to date.
 - `update` and `uninstall` on a Homebrew or AUR install tell you the package manager command, instead of putting a second copy in `~/.local/bin`.
 - `rename` reopens an open mirror under the new name, so `close` and `restart` find it.

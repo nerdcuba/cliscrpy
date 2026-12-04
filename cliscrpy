@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cliscrpy — CLI + scrcpy: mirror and control any Android phone
 # by @nerdcuba · MIT License
-VERSION="3.1.2"
+VERSION="3.1.3"
 
 # Needs bash 4.4+. macOS ships 3.2: re-run with Homebrew's bash if it's installed.
 # (Keep this block bash-3.2 compatible.)
@@ -23,6 +23,8 @@ SETTINGS="$CONF_DIR/settings.conf"
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cliscrpy"   # logs + pid files
 
 B=$'\e[1m'; D=$'\e[2m'; G=$'\e[32m'; Y=$'\e[33m'; R=$'\e[31m'; C=$'\e[36m'; M=$'\e[35m'; N=$'\e[0m'
+# Logo color: peach #F6B58E, or its closest 256-color match where truecolor isn't announced
+if [[ "${COLORTERM:-}" =~ ^(truecolor|24bit)$ ]]; then L=$'\e[38;2;246;181;142m'; else L=$'\e[38;5;216m'; fi
 ok()   { echo "  ${G}✔${N} $*"; }
 info() { echo "  ${C}•${N} $*"; }
 warn() { echo "  ${Y}!${N} $*"; }
@@ -655,12 +657,12 @@ EOF
 
 banner() { cat <<A
 ${M}
-   ┌─────────┐  ${B}${C} ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗${N}${M}
-   │ ┌─────┐ │  ${B}${C}██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝${N}${M}
-   │ │ ► ► │ │  ${B}${C}██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝ ${N}${M}
-   │ │     │ │  ${B}${C}██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝  ${N}${M}
-   │ └─────┘ │  ${B}${C}╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║   ${N}${M}
-   └────●────┘  ${B}${C} ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝   ${N}
+   ┌─────────┐  ${B}${L} ██████╗██╗     ██╗███████╗ ██████╗██████╗ ██████╗ ██╗   ██╗${N}${M}
+   │ ┌─────┐ │  ${B}${L}██╔════╝██║     ██║██╔════╝██╔════╝██╔══██╗██╔══██╗╚██╗ ██╔╝${N}${M}
+   │ │ ► ► │ │  ${B}${L}██║     ██║     ██║███████╗██║     ██████╔╝██████╔╝ ╚████╔╝ ${N}${M}
+   │ │     │ │  ${B}${L}██║     ██║     ██║╚════██║██║     ██╔══██╗██╔═══╝   ╚██╔╝  ${N}${M}
+   │ └─────┘ │  ${B}${L}╚██████╗███████╗██║███████║╚██████╗██║  ██║██║        ██║   ${N}${M}
+   └────●────┘  ${B}${L} ╚═════╝╚══════╝╚═╝╚══════╝ ╚═════╝╚═╝  ╚═╝╚═╝        ╚═╝   ${N}
                 ${D}by @nerdcuba · CLI + scrcpy · Android fleet control · v$VERSION${N}
 A
 }
