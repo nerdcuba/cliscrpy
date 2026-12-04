@@ -1,6 +1,6 @@
 # Maintainer: nerdcuba <nerdcuba at users dot noreply dot github dot com>
 pkgname=cliscrpy
-pkgver=3.1
+pkgver=3.1.1
 pkgrel=1
 pkgdesc="A clean CLI on top of scrcpy to mirror and control a fleet of Android phones"
 arch=('any')
@@ -9,7 +9,7 @@ license=('MIT')
 depends=('bash' 'scrcpy' 'android-tools')
 optdepends=('libnotify: desktop notifications')
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('0febccb84ede7a4c385210bdcdda583a9b2c0a97fa7b847c5a32be97a094c3e7')
+sha256sums=('b701e791a1d9a48d469d224afdeaaacc0ff061375cc9cfb9465d8ddbfb2bb579')
 
 check() {
   cd "$pkgname-$pkgver"
