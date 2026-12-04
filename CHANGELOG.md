@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 3.1.3 — 2026-12-04
 - Help: back to the original shadow logo, which is cliscrpy's look, now in peach (#F6B58E; 256-color terminals get the closest match). The phone icon keeps the narrow `►` arrows, so its row no longer shifts.
 - Help: every command icon is a color emoji that takes two columns, checked in COSMIC Terminal. Plain symbols (close, restart, status, record, rename, awake, config, update) looked tiny or gray, some emoji (❌ ☕ 🆙) were drawn one column wide and shifted their row, and the doctor stethoscope (Unicode 12) was missing from older emoji fonts.
 - `update` installs the latest release instead of whatever is on `main`, and says when you're already up to date.
